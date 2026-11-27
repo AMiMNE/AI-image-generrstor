@@ -7,7 +7,11 @@
 ## 跑起来
 
 ```bash
-cd D:\FarmSmartPlugin\ai-studio
+cd D:\FarmSmartPlugin\ai-studio//我的本地
+git clone https://github.com/AMiMNE/AI-image-generrstor.git
+cd AI-image-generrstor
+npm install
+npm start
 npm install
 npm start
 # http://127.0.0.1:8790
