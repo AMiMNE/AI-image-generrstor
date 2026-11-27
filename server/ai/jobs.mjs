@@ -48,6 +48,12 @@ function todayKey(iso) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function maxPerDay() {
+  return Math.max(1, Number(process.env.IMAGEGEN_MAX_PER_DAY || 40));
+}
+
+// 今日已用量：按「张」统计，只算真正出图成功的任务（2026-11-27 修）
+// 旧逻辑按任务数、且把失败的（包括被自己限额拒绝的）也算进去，越重试越满、当天自锁。
 function dailyCount() {
   try {
     const now = todayKey();
@@ -61,10 +67,16 @@ function dailyCount() {
           return null;
         }
       })
-      .filter((m) => m && m.provider !== 'mock' && !m.cached && todayKey(m.createdAt) === now).length;
+      .filter((m) => m && m.provider !== 'mock' && !m.cached && m.status === 'done' && todayKey(m.createdAt) === now)
+      .reduce((sum, m) => sum + Math.max(1, (m.images || []).length), 0);
   } catch {
     return 0;
   }
+}
+
+/** 给 /api/ai/config 用：今日已用张数 + 上限 */
+export function dailyUsage() {
+  return { used: dailyCount(), max: maxPerDay() };
 }
 
 function hashOf(parts) {
@@ -128,17 +140,22 @@ async function runJob(job) {
   writeMeta(job);
 
   try {
+    // 用户勾了哪些尺寸就只出哪些尺寸的图（不再先出一张再裁）
+    const slots = Array.isArray(job.sizes) && job.sizes.length ? job.sizes : ['1:1'];
+
+    // 额度按「张」算：已用 + 这次要出的张数 超过上限就不跑（2026-11-27 改）
     if (provider.id !== 'mock') {
-      const max = Number(process.env.IMAGEGEN_MAX_PER_DAY || 40);
-      if (dailyCount() >= max) {
-        const err = new Error(`今日生图额度已用完（${max} 张），明天再试或调高 IMAGEGEN_MAX_PER_DAY`);
+      const max = maxPerDay();
+      const used = dailyCount();
+      if (used + slots.length > max) {
+        const err = new Error(
+          `今日生图额度不够了：已用 ${used} / 上限 ${max} 张，这次要 ${slots.length} 张。明天再试，或调高 IMAGEGEN_MAX_PER_DAY`,
+        );
         err.code = 'LIMIT';
         throw err;
       }
     }
 
-    // 用户勾了哪些尺寸就只出哪些尺寸的图（不再先出一张再裁）
-    const slots = Array.isArray(job.sizes) && job.sizes.length ? job.sizes : ['1:1'];
     const sizeFor = (slot) => ARK_SIZE_BY_SLOT[slot] || process.env.IMAGEGEN_SIZE || '1024x1024';
     const seed = Number(process.env.IMAGEGEN_SEED || Math.floor(Math.random() * 1e6));
     const cacheKey = hashOf([
@@ -228,6 +245,15 @@ async function runJob(job) {
     job.error = String(err?.message || err);
     job.finishedAt = Date.now();
     job.ms = job.finishedAt - job.startedAt;
+    if (err?.code === 'LIMIT') {
+      // 被自己的额度挡下的任务不留痕：否则它会占掉当天统计，重试一次又 +1，额度永远回不来
+      try {
+        fs.rmSync(jobDir(job.id), { recursive: true, force: true });
+      } catch {
+        /* 删不掉也不影响出图 */
+      }
+      return;
+    }
     writeMeta(job);
   }
 }
@@ -279,7 +305,8 @@ export function jobStats() {
   return {
     active,
     queued: queue.length,
-    today: dailyCount(),
+    today: dailyCount(), // 今日已用张数
+    max: maxPerDay(),
     provider: imageProviderStatus(),
   };
 }

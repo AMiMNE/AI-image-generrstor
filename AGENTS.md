@@ -72,7 +72,7 @@ npm start
 | `IMAGEGEN_ARK_RESPONSE` | `url` | 方舟 `response_format`（`url` / `b64_json`） |
 | `IMAGEGEN_ARK_MULTI` | 未设置 | 设 `true` 才用 `sequential_image_generation` 要多张 |
 | `IMAGEGEN_API_MODE` | `auto` | 仅 openai 通用适配器使用：`auto` / `generations` / `edits` |
-| `IMAGEGEN_MAX_PER_DAY` | `40` | 非 mock 的日限额（缓存命中不计） |
+| `IMAGEGEN_MAX_PER_DAY` | `40` | **按「张」计的日限额**（只算成功出图，缓存命中不计；每次生成前检查「今日已用 + 本次勾选张数」是否超限）。当前 `.env` 设成 20 方便测试 |
 | `IMAGEGEN_CONCURRENCY` | `2` | 同时生成任务数 |
 | `IMAGEGEN_TIMEOUT_MS` | `120000` | 单次生图超时 |
 | `IMAGEGEN_WATERMARK` | 未设置 | 设置 `true/false` 时传给 provider；不设置则不传 |
@@ -130,13 +130,15 @@ ai-studio/
 │  └─ assets/
 │     ├─ materials.mjs         # 素材授权闸门 + 检索
 │     ├─ textstyles.mjs        # 文字样式加载
-│     ├─ chips.mjs             # 需求快捷词加载（读 assets/prompts/chips.json）
+│     ├─ chips.mjs             # 快捷词库 v2 加载（品类/方向/词条 + 品类识别）
+│     ├─ slogans.mjs           # 中性宣传语库加载（读 assets/prompts/slogans.json）
 │     └─ briefprompts.mjs      # 简报提示词加载（读 assets/prompts/brief.json）
 ├─ assets/
 │  ├─ fonts/                   # 自行放入授权字体（仓库不带 Deng）
 │  ├─ materials/               # backgrounds / frames / textures + index.json
 │  ├─ textstyles/index.json    # 6 个文字样式
-│  ├─ prompts/chips.json       # 第 2 步的需求快捷词（改完刷新即可）
+│  ├─ prompts/chips.json       # 第 2 步快捷词库 v2（categories / groups / chips，改完刷新即可）
+│  ├─ prompts/slogans.json     # 10 句中性宣传语（商品信息全空时随机取用）
 │  ├─ prompts/brief.json       # 简报提示词 / 词表（改完下一请求生效）
 │  ├─ prompts/ui.json          # 输入框示例文案（改完刷新即生效）
 │  └─ models/                  # （可选）BiRefNet onnx，本仓库未带
@@ -188,7 +190,7 @@ ai-studio/
 }
 ```
 
-前端把 `use` 作为 `draft.source`。
+前端把 `use` 作为 `draft.source`。上传期间同样显示假进度弹窗（`progress.upload`，2026-11-27 加：立即弹出，因为本地抠图常常几十毫秒就结束，等 300ms 防抖会永远看不到反馈）。
 
 ### 4.2 设计简报
 
@@ -196,15 +198,18 @@ ai-studio/
 
 ```json
 {
-  "demand": "苹果，放到餐厅里，把「现摘现发」写上",
+  "demand": "放到餐厅里，把「现摘现发」写上",
   "mode": "auto",
   "source": "data/uploads/cut-xxx.png",
   "slogan": "现摘现发",
-  "texts": { "title": "烟台栖霞红富士", "originLabel": "山东 · 烟台栖霞", "price": "¥ 39.9" }
+  "texts": { "title": "烟台栖霞红富士", "originLabel": "山东 · 烟台栖霞", "price": "¥ 39.9" },
+  "recognition": { "source": "vision", "name": "五常大米", "origin": "黑龙江 · 五常", "sellingPoints": ["当季新米"] }
 }
 ```
 
-`texts` 是用户在第 2 步填的商品名/产地/价格。**`in_image` 模式下它们也会进像素**（AI 写进画面），所以响应里会带 `imageTexts`（文字列表）和 `imageKeys`（字段名：`slogan / title / originLabel / price`）。前端拿到 `imageKeys` 后把这些键从 `draft.copy` 里清空，否则模板会再把同一批字排一遍，画面出现重复。
+`texts` 是用户在第 2 步填的商品名/产地/价格（都可以空着）。`recognition` 是照片识别结果，**只有 `source: "vision"` 才采信**（`source: "profile"` 是档案兜底，服务端直接丢掉）。两者都没有时，简报不会假设任何具体商品：提示词用「图中的商品」指代，`copy` 的标题/产地/价格一律空字符串。
+
+**`in_image` 模式下 `texts` 也会进像素**（AI 写进画面），所以响应里会带 `imageTexts`（文字列表）和 `imageKeys`（字段名：`slogan / title / originLabel / price`）。前端拿到 `imageKeys` 后把这些键从 `draft.copy` 里清空，否则模板会再把同一批字排一遍，画面出现重复。
 
 入口：`server/ai/brief.mjs`。
 
@@ -239,7 +244,11 @@ ai-studio/
     "style": "premium",
     "confidence": 0.86,
     "reason": "用户明确要求把「现摘现发」写进画面……",
-    "clarify": null
+    "clarify": null,
+    "demandUsed": "苹果，放到餐厅里，把「现摘现发」写上",
+    "demandSource": "user",
+    "comboName": "",
+    "neutralSlogan": false
   },
   "intent": { "textMode": "in_image", "confidence": 0.86, "reason": "...", "clarify": null },
   "degrade": "L0",
@@ -251,9 +260,14 @@ ai-studio/
 
 **硬约束（改代码前先看）**：
 
-- **优先级：用户填写 > 需求里提到的品类 > 示例档案**。`effectiveProduct(product, texts, demand)` 会用用户填的 `title/originLabel/price` 覆盖 `data/products/example.json` 里那份示例档案；`applyUserCopy()` 再把用户字段**原样**盖到 `brief.copy`（合规只写进 `complianceNotes` 提示，**不替换用户内容**——否则「富硒西瓜」会被换成苹果，荒谬）；用户卖的不是档案那一样时（`sameAsProfile()` 为 false），兜底文案的卖点/角标/副标题会换成中性说法（当季新鲜采摘 / 产地直发 / 坏果包赔），不会把苹果的卖点贴到西瓜上；
+- **优先级：用户填写 > 照片识别结果（仅 `source=vision`）> 需求里提到的品类 > 非示例档案**。`effectiveProduct(product, texts, demand, recognition)` 是这单商品信息的唯一出口；`data/products/example.json` 的 `_role` 是 `example`，**只用于页面演示，绝不进提示词/文案/海报**（否则用户不填商品名，模型就会照着苹果写）；`applyUserCopy()` 把用户字段**原样**盖到 `brief.copy`（合规只写进 `complianceNotes` 提示，**不替换用户内容**——否则「富硒西瓜」会被换成苹果，荒谬）；
+- **没有商品名时的行为（2026-11-27 加）**：`facts.title` 为空时，`imagePrompt` 只用「图中的商品」指代，模型被明确禁止写任何具体商品名/品种；`enforceFacts()` 会把 `copy.title/subtitle/points/badge` 清空；没有产地/价格时对应字段也清空，模型猜的也清掉。海报没有可写角色时走 `prompt.posterNoText`（纯画面 3:4，不出现任何文字），绝不拿档案补标题；
+- **中性宣传语库（2026-11-27 加）**：`assets/prompts/slogans.json` 里 10 句通用话，`src/assets/slogans.mjs` 每次请求重读。当商品名/产地/价格都没有、用户也没填宣传语、需求里也没用引号指定文字时，`pickNeutralSlogan()` 随机取一句（只取过得了 `isImageText()` 的），**先定下来再发给模型**，避免模型自己写一句、库里又抽一句；响应里 `neutralSlogan: true` 标记用了哪一句。用户一旦填了任一商品信息，就回到正常流程；
+- **需求为空时的兜底（2026-11-27 加）**：`runBrief()` 会从 `combos.json` 里随机取一组**通用组合**（`cats` 含 `*`，避免给大米抽到「切开爆汁」），把它拼出来的文字当作需求；组合带 `mode` 且用户选的是 `auto` 时沿用组合模式。响应带 `demandUsed`（实际用的需求）、`demandSource`（`user` / `combo` / `empty`）、`comboName`，前端据此提示「已随机按「XX」这组出图」；
+- **兜底文案不再水果化**：`fallbackCopy()` 只有 `_fromProfile`（非示例档案且标题一致）时才用 `BANK` 的水果句式，其余一律中性/留空；`slogan` 也不再硬塞「当季鲜果」；
+- **前端灰字**：`factPlaceholder()` / `factValue()` 只认用户填写和 `source=vision` 的识别结果，`brief.copy` 只作提示；没有真实值就用 `titleEmpty/originEmpty/priceEmpty` 等通用提示，示例档案不参与；
 - **导出文件名跟商品名走**：`export.mjs` 的 `fileBaseName()` 用 `draft.copy.title`（清掉 `\ / : * ? " < > |` 等字符，取前 20 字），实现为 `富硒西瓜_主图_800x800.png`；标题为空才回落示例档案 id。`manifest.product` 同样用商品名，另加 `exampleProfile` 记录兜底档案 id；
-- **clarify 过滤**：模型输出里含「档案 / 不一致 / 以哪一个为准 / 确认一下」的反问一律丢弃（`normalizeBrief`），只在真正缺信息（如没说是哪种水果）时才问；
+- **clarify 过滤**：模型输出里含「档案 / 不一致 / 以哪一个为准 / 确认一下」的反问一律丢弃（`normalizeBrief`），只在真正缺信息（如没说是哪种农产品）时才问；
 - `brief.complianceNotes`：`[{ field, label, text, level, hint }]`，前端在第 2 步 `#brief-hint` 上追加一句「合规提示：…」，图上仍按用户填的写；
 
 - `mode` 显式优先于模型判断；
@@ -322,7 +336,8 @@ ai-studio/
 - 任务元数据落 `data/ai/jobs/<id>/meta.json`，图片同目录；
 - 缓存键：`provider|model|imagePrompt|negativePrompt|size|source stamp|textMode|slogan|n`；
 - 命中缓存直接返回 `cached: true`，不扣费、不计日限额；
-- 日限额只统计非 mock、非缓存的当天任务；
+- 日限额按**张**统计：只算 `status: "done"` 且非 mock、非缓存、当天的任务，按 `images.length` 累加；生成前检查「今日已用 + 本次勾选张数」是否超限，超了就拒绝；
+- **被额度拒绝的任务不落 `meta.json`**（删掉刚建的空目录），避免重试把计数器越滚越满（2026-11-27 修）；前端仍能从内存拿到这次失败原因；
 - 失败时 `status: "failed"`，`error` 返回给前端；重启会丢未完成任务（已知限制）。
 
 ### 4.4 预览
@@ -534,45 +549,77 @@ ai-studio/
 
 ---
 
-### 5.5 需求快捷词
+### 5.5 需求快捷词（2026-11-27 升级为 v2 分类词库）
 
-`assets/prompts/chips.json` —— 第 2 步那一排标签，**改完刷新页面就生效，不用重启**（`loadChips()` 每次请求都重读文件）。
+`assets/prompts/chips.json` —— 第 2 步那一排标签，**改完刷新页面就生效，不用重启**（`loadChipLib()` 每次请求都重读文件）。
+
+词库分三层：`categories`（品类字典）、`groups`（方向字典）、`chips`（词条）。旧的扁平写法（只有 `chips`）仍然兼容——没有 categories/groups 时按「其他农品 / 常用」兜底。
 
 ```json
 {
+  "version": 2,
+  "categories": [{ "id": "fruit", "label": "水果", "keywords": ["苹果", "梨", "橙"] }],
+  "groups": [{ "id": "scene", "label": "场景", "order": 1 }],
   "chips": [
-    { "label": "餐厅", "mode": "overlay" },
-    { "label": "木桌" },
-    { "label": "写上宣传语", "append": "把「现摘现发」写上", "mode": "in_image" }
+    { "id": "scene-white", "label": "白底主图", "group": "scene", "cats": ["*"], "mode": "overlay", "weight": 5 }
   ]
 }
 ```
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
-| `label` | 是 | 按钮上的字 |
+| `label` | 是 | 按钮上的字，**全局唯一**（同名只留第一条） |
 | `append` | 否 | 点一下往需求框里加的文字，省略等于 `label` |
-| `mode` | 否 | 点一下同时切换的模式：`overlay` / `in_image` / `auto`；省略则不改模式 |
+| `group` | 否 | 方向 id：`scene` / `prop` / `light` / `style` / `angle` / `copy` / `format`；省略进 `misc` |
+| `cats` | 否 | 适用品类 id 数组；`["*"]` 或省略 = 全品类通用；写错的 id 忽略，全错退回通用 |
+| `mode` | 否 | 点一下同时切换的模式：`overlay` / `in_image` / `auto`；省略则不改 |
+| `weight` | 否 | 1–5，默认 3，越大越靠前（前端按它降序出词） |
 
-也可以直接写字符串 `"木桌"`，等价于 `{label:"木桌"}`。
-文件不存在或 JSON 坏了会退回 `src/assets/chips.mjs` 里的 `FALLBACK` 内置列表，页面不会白（但整份自定义就没了）。
+也可以直接写字符串 `"木桌"`，等价于 `{label:"木桌"}`。文件不存在或 JSON 坏了会退回 `src/assets/chips.mjs` 的 `FALLBACK_LIB`，页面不会白。
 
-**同名去重**：`normalize()` 按 `label` 去重，重复的只保留第一条，避免页面出现两个一样的按钮。
+**品类识别（2026-11-27 加）**：`detectCategory(text, categories)`（服务端）与前端 `detectChipCat()` 用同一套规则——命中关键词的**长度平方和**最高者胜出，长词优先（「山茶油」判成粮油而不是茶叶，「花生油」判成粮油而不是花卉）；同时要求 **score ≥ 4**，即至少有一个两字词命中，避免「边缘干净」的「干」、「橙色背景」的「橙」把品类带偏。单字词（梨/桃/橙/藕）只用来给长词加分，不再单独触发。
+前端优先级：`recognition.category` > `recognition.name` > 商品名输入框 > 需求框；**示例档案不参与**（默认档案是苹果，会把用户刚打的「五常大米」压成水果）。自动模式下需求框输入后 320ms 防抖重算，品类真的变了才重绘；「品类」下拉可随时手动锁死。
 
-**每次只显示 6 个**：页面 `#chips` 只渲染 6 个，右侧 `#btn-more-chips`（「换一批 ↻」）按顺序轮换（`state.chipOffset` 递增 6，取模回绕，一轮内不重复）；词条 ≤6 时按钮自动隐藏。当前词量 81 条，挂在 `assets/prompts/chips.json` 里随便加。
+**筛选与轮换**：先按品类（通用词 + 该品类专属词）再按方向过滤，结果按 `weight` 降序；**没识别出品类时只出通用词**（77 条），避免「大米」还没说就先推「一口爆汁」——想看某品类的专属词，在「品类」下拉里手动选一个即可。页面仍只显示 6 个，「换一批 ↻」在**当前筛选结果**里轮换（`state.chipOffset` 递增 6 取模），结果 ≤6 时按钮自动隐藏。筛选行是两个下拉（`#chip-cat` / `#chip-group`）+ 汇总文字（`chips.summary`，只报「N 个可选」），自动模式的选项会写成「自动 · 粮油米面」。
+
+当前词量 127 条 / 10 个品类 / 7 个方向，其中 77 条全品类通用、50 条按品类限定。
 
 ---
 
-### 5.5.1 推荐组合（2026-11-26 加）
+### 5.5.1 推荐组合（2026-11-26 加，2026-11-27 加品类）
 
-第 2 步「你的需求」那一行右侧有个「推荐组合」按钮（`#btn-recombo`，在 `.field-head` 里和 `data-t="field.demand"` 同一行）。**点一次填一组、再点换下一组**，免去用户自己从 81 个标签里挑。
+第 2 步「你的需求」那一行右侧有个「推荐组合」按钮（`#btn-recombo`，在 `.field-head` 里和 `data-t="field.demand"` 同一行）。**点一次填一组、再点换下一组**，免去用户自己从 127 个标签里挑。
 
-- 组合定义在 `assets/prompts/combos.json`，`{ name, labels[], mode? }`；`labels` 必须是 `chips.json` 里存在的 label，`mode` 可选（填了顺手切模式）；
-- 服务端 `src/assets/combos.mjs` 的 `loadCombos(chips)` 把 label 解析成 chip 的 `append` 文案，用「、」拼成一句需求；**未知 label 会被丢掉，凑不足 2 个词的组合整组丢弃**（运营写错名字不会出现空按钮）；每次请求重读文件，改完刷新即生效；
-- 通过 `/api/ai/config` 的 `combos` 下发（`[{name, labels, text, mode}]`），前端 `applyCombo()` 写进 `#demand` 并同步 `state.demand`，同时把这一屏里命中的标签加 `.chip.on` 高亮、把词条翻到组合第一个标签所在批次；
-- 目前 8 组：餐厅高端出片 / 白底电商主图 / 产地溯源 / 礼盒送礼 / 切开爆汁特写 / 田间真实感 / 促销海报 / 小红书封面；
+- 组合定义在 `assets/prompts/combos.json`，`{ name, labels[], mode?, cats? }`；`labels` 必须是 `chips.json` 里存在的 label，`mode` 可选（填了顺手切模式），`cats` 可选（限定这组只给哪些品类用，省略 = 全品类通用）；
+- 服务端 `src/assets/combos.mjs` 的 `loadCombos(chips)` 把 label 解析成 chip 的 `append` 文案，用「、」拼成一句需求；**未知 label 会被丢掉，凑不足 2 个词的组合整组丢弃**（运营写错名字不会出现空按钮）；未知品类会退回通用；每次请求重读文件；
+- 通过 `/api/ai/config` 的 `combos` 下发（`[{name, labels, text, mode, cats}]`），前端 `comboPool()` 把**当前品类专属组合排前面、通用组合补位**，再点按这个池子轮换；
+- `applyCombo()` 写进 `#demand` 并同步 `state.demand`；组合限定品类时把词库切到该品类、方向回「全部」，并把组合里的标签**置顶**（`state.chipPin`）后加 `.chip.on` 高亮，保证一屏能看到整组；
+- 目前 25 组：6 组通用（白底电商主图 / 产地溯源 / 促销海报 / 小红书封面 / 礼盒送礼 / 直播背景）+ 水果 3 组、蔬菜 2 组、菌菇 1 组、粮油 2 组、茶叶 3 组、肉禽蛋 2 组、干货 2 组、蜂蜜滋补 2 组、花卉 2 组；
 - 没配组合时按钮自动隐藏（`syncRecomboButton()`）；文案 key：`demand.recombo`、`toast.recombo`（`{name}`）、`toast.recomboEmpty`；
 - 自测：`node scripts/check-recombo.mjs`（需先起 `chrome --remote-debugging-port=9270`），会打印按钮位置、三次点击填入的文字与模式。
+
+---
+
+### 5.5.2 中性宣传语库（2026-11-27 加）
+
+`assets/prompts/slogans.json` 的 `neutral` 数组，当前 10 句通用话（产地直发 / 新鲜好味 / 当季好物 / 自然好味道 / 从田间到餐桌 / 农家好物 / 应季尝鲜 / 田间好物 / 原产地好味 / 朴实好农品）。`src/assets/slogans.mjs` 每次请求重读，**改完下一次生成就生效，不用重启**。
+
+触发条件（`needsNeutralSlogan()`）：
+
+- 商品名、产地、价格**全空**；
+- 用户没在「宣传语」输入框里写字；
+- 需求里没有用引号指定要写的字（`「现摘现发」`）；
+- 三者同时满足才随机取一句。
+
+实现细节：
+
+- `pickNeutralSlogan()` 只从过得了 `isImageText()` 的句子里取（2–20 字、无极限词/功效词、合规不高风险），并避免与上一次相同；
+- **在调用文案模型之前就抽好**，作为 `sloganHint` 一起下发，避免模型自己写一句、库里又抽一句；
+- `overlay` 下这句由模板排到图上（前端在生成后自动加文字层），`in_image` 下写进像素；
+- 返回 `brief.slogan` 与 `brief.neutralSlogan: true`，前端 `#brief-hint` 会显示「图上文字用了一句通用宣传语「XX」」；
+- 用户填了任一商品信息或宣传语，就不会再走这条兜底。
+
+需求为空时另有一条兜底：`runBrief()` 从 `combos.json` 随机取一组**通用组合**（`cats` 含 `*`，避免给大米抽到「切开爆汁」），把拼出来的文字当需求；组合带 `mode` 且用户是 `auto` 时沿用。响应里的 `demandUsed / demandSource / comboName` 供前端提示用。
 
 ---
 
@@ -690,7 +737,7 @@ lab 页的交互：点一下图层列表某行 → 该行高亮 → 下方「这
 
 **`placeholders` 段**：`{title}` / `{origin}` / `{price}` / `{spec}` / `{points}` 会被替换成商品档案或识别结果的对应值；不带占位符就是纯固定文案。`web/studio.html` 里已经没有任何 `placeholder=` 属性，全部由 `ph(key, vars)` 驱动。想让某个框没有提示，把对应 key 写成 `""`。
 
-**`progress` 段（假进度弹窗）**：`{ brief: { title, expectedMs, steps[], done }, image: { title, expectedMsPerImage, steps[], hint, slowHint, done } }`。只影响进度条爬升速度与文案，不代表真实进度；`expectedMsPerImage × 本次张数` 决定 image 阶段的时长；`done` 是补满那一下的文案。改完刷新页面即生效。`uiconfig.mjs` 的 `DEFAULTS.progress` 是兜底。
+**`progress` 段（假进度弹窗）**：`{ upload: { title, expectedMs, steps[], hint, done }, brief: { title, expectedMs, steps[], done }, image: { title, expectedMsPerImage, steps[], hint, slowHint, done } }`。只影响进度条爬升速度与文案，不代表真实进度；`expectedMsPerImage × 本次张数` 决定 image 阶段的时长；`done` 是补满那一下的文案。改完刷新页面即生效。`uiconfig.mjs` 的 `DEFAULTS.progress` 是兜底。
 
 ---
 
@@ -854,11 +901,11 @@ MATTING_PROVIDER=auto   # 或 birefnet
 
 **假进度弹窗 `#progress-modal`**（2026-11-24 加）：
 
-- 两处触发：`runBrief()` 开始 → 结束；`generate()` 提交后 → `pollJob()` 结束；
+- **三处触发**：`upload()`（第 1 步照片处理，2026-11-27 加）→ 结束；`runBrief()` 开始 → 结束；`generate()` 提交后 → `pollJob()` 结束；
 - 只用 `startProgress(mode, { total })` / `finishProgress(ok)`，进度按 `92*(1-e^(-t/T))` 封顶 92%；
-- **收尾不是"啪"一下消失**：成功时 `progressTo100()` 用 rAF 缓动把当前进度补到 100%（剩余越多 500–900ms），步进文案换成 `progress.<mode>.done`（「好了，看看效果」/「画好了」）并停掉转圈 → 停留 420ms → 加 `.is-leaving` 淡出+轻微上浮 280ms → 才 `hidden`；失败/超时仍立即收起（不假装完成）；
+- **收尾不是"啪"一下消失**：成功时 `progressTo100()` 用 rAF 缓动把当前进度补到 100%（剩余越多 500–900ms），**补满期间保持原来的步骤文案，补到 100% 才换成 `progress.<mode>.done`**（「照片处理好了」/「好了，看看效果」/「画好了」），避免出现"文案说好了、进度才 7%"的怪感（2026-11-27 改）；随后停掉转圈 → 停留 420ms → 加 `.is-leaving` 淡出+轻微上浮 280ms → 才 `hidden`；失败/超时仍立即收起（不假装完成）；
 - **不显示张数**、**没有关闭按钮**、遮罩 `pointer-events: none`（只有卡片接收事件），所以不锁滚动、不挡切标签页；
-- 300ms 内返回（缓存命中/参数错）不弹，避免闪一下；文案与秒数在 `ui.json` 的 `progress` 段。
+- 300ms 内返回（缓存命中/参数错）不弹，避免闪一下；**上传例外**：`startProgress('upload', { immediate: true })` 立即弹出——上传没有缓存，本地抠图几十毫秒就结束，等 300ms 会永远看不到反馈；文案与秒数在 `ui.json` 的 `progress` 段。
 
 ### 9.2 交互细节
 
@@ -940,6 +987,7 @@ node scripts/ui-drive.mjs
 - **海报默认 AI 生成**：勾海报 = 尺寸数 +1 次出图，多一份成本；文字进像素后不能改字改价。旧模板版式 `poster-vertical-01` 仅作兜底保留。
 - **海报与商品图同一套文字规则**：`blockWords / forceOverlayWords / 合规闸门 / 保真约束` 全部复用；海报提示词模板在 `assets/prompts/brief.json` 的 `prompt.poster`。
 - **视觉识别可选**：`VISION_*` 没配或调用失败时走档案兜底，页面会明说「商品档案兜底」，字段可手改；不要把它伪装成视觉模型结果。
+- **日限额已按「张」计（2026-11-27 修完）**：`dailyCount()` 只统计 `status: "done"` 的任务并按 `images.length` 累加；被额度拒绝的任务**不落 meta**，重试不会再自我累加。`/api/ai/config` 的 `limits` 变成 `{ n, maxPerDay, usedToday }`，页面第 3 步「接口」行会显示「今日已用 X / Y 张」。旧版本的失败残留（`status: failed` 且 error 含「额度已用完」）still 在 `data/ai/jobs` 里，但已不参与计数，可留可删。
 - **`SIZES` 多了 `poster`**：`/api/ai/config` 的 `sizes` 已过滤掉 poster；海报预览必须显式传 `size:'poster'` + `templateId:'poster-vertical-01'`。
 
 ---
@@ -962,7 +1010,7 @@ node scripts/ui-drive.mjs
 | 字体方框 | `assets/fonts` 缺 `Deng.ttf/Dengb.ttf`，或 `.env` 的 `FONT_*` 不对 |
 | 端口占用 | 改 `.env` 的 `PORT`；或先停掉旧进程 |
 | 想重新生成同一张 | 删除 `data/ai/cache/<hash>/`，或改 prompt/seed |
-| 抠图没走模型 | 本仓库无 onnx 模型，`modelAvailable()` false；按第 7 节启用 |
+| 生图报「今日额度不够了」 | 现在按张数算：`已用 X / 上限 Y 张`，X 只含成功出图的张数（`status:done`），失败与被拒任务不计。先看 `/api/ai/config` 的 `limits.usedToday` 与 `maxPerDay`；排查用 `node scripts/check-quota.mjs`。想继续生成就调高 `.env` 的 `IMAGEGEN_MAX_PER_DAY` 并**重启**（`.env` 只在进程启动时读）。2026-11-27 之前的版本有「失败任务也计数」的自锁 bug，已修 |
 | ZIP 里的中文名 | `makeZip` 已写 UTF-8 标记；Windows 资源管理器正常，命令行 `tar` 显示乱码属正常 |
 
 ---

@@ -62,6 +62,17 @@
         </span>
         <textarea id="demand" rows="3"></textarea>
       </label>
+      <div class="chip-filter">
+        <label class="chip-select">
+          <span data-t="chips.catLabel">品类</span>
+          <select id="chip-cat"></select>
+        </label>
+        <label class="chip-select">
+          <span data-t="chips.groupLabel">方向</span>
+          <select id="chip-group"></select>
+        </label>
+        <span class="chip-summary" id="chip-summary"></span>
+      </div>
       <div class="chips-row">
         <div id="chips" class="chips"></div>
         <button type="button" class="chip-refresh" id="btn-more-chips" title="换一批快捷词" data-t="chips.more" data-t-title="chips.moreTitle">换一批 ↻</button>

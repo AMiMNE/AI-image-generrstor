@@ -6,14 +6,14 @@ import { resolveDoc, SIZES } from '../src/solver/resolve.js';
 import { renderSvg } from '../src/renderer/satori.js';
 import { svgToPng } from '../src/renderer/raster.js';
 import { runBrief } from './ai/brief.mjs';
-import { createJob, getJob, jobStats } from './ai/jobs.mjs';
+import { createJob, getJob, jobStats, dailyUsage } from './ai/jobs.mjs';
 import { buildAIExport } from './ai/export.mjs';
 import { recognize } from './ai/recognize.mjs';
 import { imageProviderStatus } from './ai/providers/index.mjs';
 import { ingest, cutout, inspect } from './media.mjs';
 import { listMaterials } from '../src/assets/materials.mjs';
 import { listTextStyles } from '../src/assets/textstyles.mjs';
-import { loadChips } from '../src/assets/chips.mjs';
+import { loadChipLib } from '../src/assets/chips.mjs';
 import { loadCombos } from '../src/assets/combos.mjs';
 import { loadFontFamilies } from '../config.mjs';
 import { loadUI } from '../src/assets/uiconfig.mjs';
@@ -280,6 +280,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/api/ai/config') {
+      // 只读一次文件：词库、品类、分组、推荐组合共用同一份
+      const chipLib = loadChipLib();
       send(res, 200, {
         ok: true,
         data: {
@@ -290,8 +292,10 @@ const server = http.createServer(async (req, res) => {
           posterTemplates: getPosterTemplates().map((t) => ({ id: t.id, name: t.name, tags: t.tags || [] })),
           textStyles: listTextStyles(),
           materials: listMaterials(),
-          chips: loadChips(),
-          combos: loadCombos(loadChips()),
+          chips: chipLib.chips,
+          chipCategories: chipLib.categories,
+          chipGroups: chipLib.groups,
+          combos: loadCombos(chipLib.chips),
           fonts: (() => {
             const m = new Map();
             for (const f of loadFontFamilies()) if (!m.has(f.id)) m.set(f.id, { id: f.id, label: f.label });
@@ -304,7 +308,7 @@ const server = http.createServer(async (req, res) => {
             configured: Boolean(process.env.VISION_BASE_URL && process.env.VISION_API_KEY && process.env.VISION_MODEL),
             model: process.env.VISION_MODEL || '',
           },
-          limits: { n: 4, maxPerDay: Number(process.env.IMAGEGEN_MAX_PER_DAY || 40) },
+          limits: { n: 4, maxPerDay: dailyUsage().max, usedToday: dailyUsage().used },
         },
       });
       return;
@@ -312,6 +316,21 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/ai/brief' && req.method === 'POST') {
       const body = await readJsonBody(req);
+      // 照片识别结果只有来自视觉模型才算数；档案兜底的 recognition.source === 'profile' 直接丢掉
+      const recRaw = body.recognition && typeof body.recognition === 'object' && body.recognition.source !== 'profile'
+        ? body.recognition
+        : {};
+      const recognition = {
+        name: String(recRaw.name || '').slice(0, 30),
+        category: String(recRaw.category || '').slice(0, 20),
+        origin: String(recRaw.origin || '').slice(0, 30),
+        spec: String(recRaw.spec || '').slice(0, 20),
+        price: String(recRaw.price || '').slice(0, 20),
+        sellingPoints: (Array.isArray(recRaw.sellingPoints) ? recRaw.sellingPoints : [])
+          .map((p) => String(p || '').slice(0, 20))
+          .filter(Boolean)
+          .slice(0, 3),
+      };
       const out = await runBrief({
         product,
         demand: String(body.demand || '').slice(0, 800),
@@ -323,6 +342,7 @@ const server = http.createServer(async (req, res) => {
           originLabel: String(body.texts?.originLabel || '').slice(0, 30),
           price: String(body.texts?.price || '').slice(0, 20),
         },
+        recognition,
         wantPoster: Boolean(body.poster),
         allowedTemplates: getTemplates().map((t) => t.id),
         allowedStyles: listTextStyles().map((s) => s.id),

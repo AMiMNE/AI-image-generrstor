@@ -1,5 +1,5 @@
 {
-  "$comment": "页面文案总表。改完保存 → 刷新页面即生效（服务端每次请求重读，不用重启）。text = HTML 上显示的固定文字（key 见 web/studio.html 的 data-t 属性）；placeholders = 输入框灰字提示，{title}/{origin}/{price}/{spec}/{points} 会被替换成商品档案或识别结果的真实值。留空的 key 会用 HTML 里的原文兜底。",
+  "$comment": "页面文案总表。改完保存 → 刷新页面即生效（服务端每次请求重读，不用重启）。text = HTML 上显示的固定文字（key 见 web/studio.html 的 data-t 属性）；placeholders = 输入框灰字提示，{title}/{origin}/{price}/{spec}/{points} 只替换成这一单的真实值（用户填写或照片识别结果），示例档案不参与；xxxEmpty 是没有任何真实值时的通用提示。留空的 key 会用 HTML 里的原文兜底。",
   "text": {
     "app.pageTitle": "农产品图片工坊",
     "app.title": "农产品图片工坊",
@@ -16,6 +16,14 @@
     "field.demand": "你的需求",
     "chips.more": "换一批 ↻",
     "chips.moreTitle": "换一批快捷词",
+    "chips.catLabel": "品类",
+    "chips.groupLabel": "方向",
+    "chips.catAuto": "自动",
+    "chips.catAutoNamed": "自动 · {name}",
+    "chips.catAll": "全部品类",
+    "chips.groupAll": "全部",
+    "chips.summary": "{count} 个可选",
+    "chips.empty": "这个方向下暂时没有词，换个方向试试",
     "textblock.title": "图上要写的字",
     "textblock.hint": "由模板排在图上，随时能改",
     "field.slogan": "一句宣传语（可不填）",
@@ -125,20 +133,31 @@
     "toast.posterFilled": "已填入 {count} 项商品信息，可以再改",
     "demand.recombo": "推荐组合",
     "toast.recombo": "已填入推荐组合：{name}",
-    "toast.recomboEmpty": "还没有配置推荐组合"
+    "toast.recomboEmpty": "还没有配置推荐组合",
+    "hint.brief.noFacts": "没填商品名/产地不影响出图：画面按你上传的实物和需求生成。",
+    "hint.brief.neutralSlogan": "图上文字用了一句通用宣传语「{slogan}」。",
+    "hint.brief.combo": "需求没写，已随机按「{combo}」这组出图。"
   },
   "placeholders": {
-    "demand": "例如：西瓜，放到餐厅桌上，高端一点，把「现摘现发」写上",
-    "slogan": "现摘现发",
+    "demand": "例如：放到厨房台面上，暖光，把「产地直发」写上",
+    "slogan": "如：产地直发",
     "title": "如：{title}",
+    "titleEmpty": "商品名（可不填）",
     "origin": "如：{origin}",
+    "originEmpty": "产地（可不填）",
     "price": "如：{price}",
+    "priceEmpty": "价格（可不填）",
     "posterTitle": "如：{title}",
+    "posterTitleEmpty": "商品名（可不填）",
     "posterOrigin": "如：{origin}",
+    "posterOriginEmpty": "产地（可不填）",
     "posterSpec": "如：{spec}",
+    "posterSpecEmpty": "规格（可不填）",
     "posterPrice": "如：{price}",
+    "posterPriceEmpty": "价格（可不填）",
     "posterPoints": "如：{points}",
-    "decorText": "例如：现摘现发"
+    "posterPointsEmpty": "每行一条卖点（可不填）",
+    "decorText": "例如：产地直发"
   },
   "progress": {
     "$comment": "进度弹窗的文案与预估时长。expectedMs / expectedMsPerImage 只影响进度条爬升速度，不代表真实耗时；文案改了刷新页面即生效。",
@@ -166,6 +185,18 @@
       "hint": "可以先去忙别的，别关这个页面",
       "slowHint": "模型有点忙，再等一会儿",
       "done": "画好了"
+    },
+    "upload": {
+      "title": "正在处理这张照片",
+      "expectedMs": 3500,
+      "steps": [
+        "读照片",
+        "抠掉背景",
+        "看看主体占多大",
+        "快好了"
+      ],
+      "hint": "手机拍的也行，背景越干净抠得越快",
+      "done": "照片处理好了"
     }
   }
 }

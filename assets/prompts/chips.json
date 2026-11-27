@@ -1,332 +1,154 @@
 {
-  "$comment": "需求快捷词。改完保存、刷新页面即可生效（服务端每次请求都读这个文件，不用重启）。字段：label=按钮文字，append=加到需求框里的文字（省略则用 label），mode=点的同时切换的模式（overlay / in_image / auto，省略则不改）。页面每次只显示 6 个，点「换一批」轮换。",
+  "version": 2,
+  "$comment": "需求快捷词库 v2。改完保存、刷新页面即可生效（服务端每次请求都读这个文件，不用重启）。\n结构：categories=品类字典（id/label/keywords，用于自动判断这单是什么农产品）；groups=分组字典（场景/道具/光线/风格/卖点/文字/版式）；chips=词条。\n词条字段：label=按钮文字（必填，全局唯一）；append=加进需求框的文字（省略等于 label）；group=所属分组 id（省略=misc）；cats=适用品类 id 数组，[\"*\"] 表示全品类通用（省略即通用）；mode=点的同时切模式（overlay / in_image / auto）；weight=1-5 排序权重（省略=3，数字越大越靠前）。\n前端只显示当前品类 + 当前分组下的 6 个，按 weight 从高到低排；没识别出品类时只出通用词（cats 为 * 的那些）；「换一批」在该结果里轮换。",
+  "categories": [
+    { "id": "fruit", "label": "水果", "keywords": ["苹果", "梨", "桃", "油桃", "黄桃", "蟠桃", "柑橘", "橙", "橘", "柚", "葡萄", "提子", "草莓", "蓝莓", "树莓", "樱桃", "车厘子", "西瓜", "哈密瓜", "甜瓜", "香瓜", "芒果", "猕猴桃", "奇异果", "火龙果", "荔枝", "龙眼", "桂圆", "枇杷", "杨梅", "石榴", "柿子", "枣", "冬枣", "香蕉", "菠萝", "凤梨", "柠檬", "圣女果", "小番茄", "百香果", "牛油果", "椰", "无花果", "山楂", "李子", "杏", "青梅", "杨桃", "莲雾", "番石榴", "释迦", "水果", "鲜果", "橙子", "橘子", "柚子", "桃子", "梨子", "杏子", "椰子"] },
+    { "id": "veg", "label": "蔬菜", "keywords": ["白菜", "青菜", "菠菜", "生菜", "芹菜", "韭菜", "油菜", "甘蓝", "西兰花", "花菜", "菜花", "萝卜", "胡萝卜", "土豆", "马铃薯", "红薯", "地瓜", "山药", "芋头", "莲藕", "藕", "竹笋", "春笋", "冬笋", "芦笋", "豆角", "四季豆", "豇豆", "黄瓜", "番茄", "西红柿", "茄子", "辣椒", "青椒", "彩椒", "南瓜", "冬瓜", "丝瓜", "苦瓜", "甜玉米", "鲜玉米", "大葱", "小葱", "生姜", "大蒜", "香菜", "莴笋", "秋葵", "豌豆", "毛豆", "荷兰豆", "芥蓝", "菜心", "茼蒿", "空心菜", "苋菜", "西葫芦", "茭白", "荸荠", "菱角", "蔬菜", "时蔬", "瓜果"] },
+    { "id": "fungus", "label": "菌菇", "keywords": ["香菇", "花菇", "平菇", "杏鲍菇", "金针菇", "口蘑", "木耳", "银耳", "羊肚菌", "松茸", "牛肝菌", "竹荪", "猴头菇", "茶树菇", "鸡枞", "榛蘑", "菌菇", "食用菌", "蘑菇", "菌子", "菌类"] },
+    { "id": "grain", "label": "粮油米面", "keywords": ["大米", "香米", "粳米", "籼米", "小米", "糙米", "糯米", "黑米", "紫米", "面粉", "面条", "挂面", "杂粮", "燕麦", "荞麦", "高粱", "藜麦", "黄豆", "绿豆", "红豆", "黑豆", "芸豆", "鹰嘴豆", "玉米面", "玉米糁", "菜籽油", "花生油", "山茶油", "茶油", "橄榄油", "芝麻油", "香油", "食用油", "淀粉", "粉丝", "粉条", "米线", "小米粥", "粮食", "米面", "五谷"] },
+    { "id": "tea", "label": "茶叶", "keywords": ["茶叶", "绿茶", "红茶", "白茶", "黑茶", "黄茶", "乌龙茶", "普洱茶", "龙井", "碧螺春", "毛峰", "毛尖", "铁观音", "岩茶", "大红袍", "单丛", "花茶", "茉莉花茶", "普洱", "茶饼", "茶芽", "明前茶", "春茶", "茶山", "茶园", "茶汤", "茶青", "茶树", "泡茶", "喝茶"] },
+    { "id": "dried", "label": "干货坚果", "keywords": ["核桃", "腰果", "杏仁", "巴旦木", "开心果", "榛子", "松子", "瓜子", "葵花籽", "南瓜子", "红枣", "葡萄干", "桂圆干", "芒果干", "柿饼", "蜜饯", "果脯", "腐竹", "黄花菜", "笋干", "干香菇", "虾皮", "紫菜", "海带", "银耳干", "干贝", "鱿鱼干", "花生", "花生米", "花椒", "干货", "干果"] },
+    { "id": "meat", "label": "肉禽蛋水产", "keywords": ["猪肉", "牛肉", "羊肉", "鸡肉", "鸭肉", "鹅肉", "排骨", "五花肉", "腊肉", "香肠", "土鸡", "老母鸡", "鸡蛋", "土鸡蛋", "柴鸡蛋", "鸭蛋", "咸蛋", "皮蛋", "鸽子", "鹌鹑", "鲫鱼", "草鱼", "鲈鱼", "带鱼", "黄鱼", "三文鱼", "小龙虾", "河虾", "大闸蟹", "生蚝", "鲍鱼", "海参", "鱿鱼", "水产", "海鲜", "鲜鱼", "活鱼", "鱼类", "虾仁", "鲜虾", "大虾", "螃蟹", "河蟹", "扇贝", "生鲜肉", "禽肉", "肉禽", "蛋类"] },
+    { "id": "tonic", "label": "蜂蜜滋补", "keywords": ["蜂蜜", "土蜂蜜", "蜂王浆", "蜂胶", "蜂花粉", "燕窝", "阿胶", "人参", "西洋参", "黄芪", "当归", "三七", "天麻", "灵芝", "石斛", "虫草", "鹿茸", "枸杞", "红枣干", "药膳", "滋补", "养生膏", "膏方", "滋补品", "养生"] },
+    { "id": "flower", "label": "花卉绿植", "keywords": ["鲜花", "鲜切花", "玫瑰", "月季", "百合", "康乃馨", "郁金香", "向日葵", "绣球", "兰花", "多肉", "绿植", "盆栽", "苗木", "干花", "花束", "花卉", "花朵", "花材", "花田", "花园"] },
+    { "id": "other", "label": "其他农品", "keywords": [] }
+  ],
+  "groups": [
+    { "id": "scene", "label": "场景", "order": 1 },
+    { "id": "prop", "label": "道具陈设", "order": 2 },
+    { "id": "light", "label": "光线质感", "order": 3 },
+    { "id": "style", "label": "风格调性", "order": 4 },
+    { "id": "angle", "label": "卖点角度", "order": 5 },
+    { "id": "copy", "label": "文字排版", "order": 6 },
+    { "id": "format", "label": "版式用途", "order": 7 }
+  ],
   "chips": [
-    { "label": "餐厅", "mode": "overlay" },
-    { "label": "木桌" },
-    { "label": "纯色棚拍", "mode": "overlay" },
-    { "label": "高端" },
-    { "label": "新鲜" },
-    { "label": "礼盒" },
-    { "label": "海报感" },
-    { "label": "写上宣传语", "mode": "in_image" },
-    {
-      "label": "白底主图",
-      "append": "纯白背景电商主图，产品居中占画面约70%，柔和顶光，边缘干净，四周留白便于叠加标题和价格",
-      "mode": "overlay"
-    },
-    {
-      "label": "浅米纹理",
-      "append": "浅米色纹理纸背景，柔和渐变光晕，暖调干净通透，画面上方大面积留白",
-      "mode": "overlay"
-    },
-    {
-      "label": "原木台面",
-      "append": "自然木纹台面，浅原木米色，45度侧视，背景绿色虚化，质朴农家感",
-      "mode": "overlay"
-    },
-    {
-      "label": "深色石板",
-      "append": "黑色石板或深色木板背景，侧光突出产品色泽与纹理，适合红黄系鲜果和干货",
-      "mode": "overlay"
-    },
-    {
-      "label": "麻布粗布",
-      "append": "麻布、粗布或草席背景，麻绳与粗陶碗点缀，道具不超过三样，质朴手作感",
-      "mode": "overlay"
-    },
-    {
-      "label": "竹篮竹匾",
-      "append": "竹篮或竹匾盛放产品，周围自然散落几颗，编织纹理清晰，前景带景深虚化",
-      "mode": "overlay"
-    },
-    {
-      "label": "果园枝头",
-      "append": "清晨果园实景，枝头带露水的新鲜果实，自然侧逆光，背景绿意虚化，传递刚采摘的状态"
-    },
-    {
-      "label": "梯田茶山",
-      "append": "层叠梯田或茶山云海，清晨薄雾，远山层次分明，产地溯源叙事感，画面开阔",
-      "mode": "overlay"
-    },
-    {
-      "label": "产地溯源",
-      "append": "采摘的手、装满果实的竹筐、沾着泥土的胶鞋入镜，真实纪实感，让人和土地出场"
-    },
-    {
-      "label": "窗边自然光",
-      "append": "窗边柔和自然光，侧上方45度主光，细腻高光与柔和投影，通透有食欲，不做过度修饰"
-    },
-    {
-      "label": "餐桌场景",
-      "append": "家庭餐桌或下午茶摆盘，粗陶碗、白瓷盘配一杯茶，生活化治愈氛围，温馨有质感"
-    },
-    {
-      "label": "冰鲜水花",
-      "append": "冰块、水花与清澈水体点缀，冷调清透，突出鲜活出水与冷链保鲜"
-    },
-    {
-      "label": "露水水珠",
-      "append": "果皮与叶面带晶莹水珠、果霜或绒毛，微距特写，还原刚采摘的自然状态"
-    },
-    {
-      "label": "切开剖面",
-      "append": "产品半切或掰开，果肉纹理、汁水与籽清晰可见，切面新鲜水润不氧化"
-    },
-    {
-      "label": "一口爆汁",
-      "append": "掰开或挤压瞬间的爆汁特写，动态汁水飞溅，冲击力强，直给多汁口感"
-    },
-    {
-      "label": "微距特写",
-      "append": "微距浅景深特写，放大表皮纹理、颗粒或果肉纤维，超高清写实质感"
-    },
-    {
-      "label": "热气腾腾",
-      "append": "刚出锅或冲泡的热气与蒸汽，暖光逆光勾勒，传递现做现吃的温度"
-    },
-    {
-      "label": "手入镜",
-      "append": "干净的手捧起、掰开或倾倒产品入镜，增强真实感与人情味，不戴首饰"
-    },
-    {
-      "label": "俯拍平铺",
-      "append": "90度俯拍平铺构图，食材与道具错落排列，几何秩序感，适合社交媒体封面"
-    },
-    {
-      "label": "大小参照",
-      "append": "手掌或常见参照物入镜，直观展示果实真实大小，减少图文不符的顾虑"
-    },
-    {
-      "label": "写实商摄",
-      "append": "高清商业生鲜摄影，真实色泽与质感，克制后期，产品不变形不色差"
-    },
-    {
-      "label": "极简高级",
-      "append": "极简留白 ins 风，主体突出，低饱和米白浅灰配色，克制的高级感",
-      "mode": "overlay"
-    },
-    {
-      "label": "新中式国潮",
-      "append": "新中式国潮风，水墨山峦、祥云与在地文化纹样，朱红配烫金，宋体标题，重文化叙事不堆符号"
-    },
-    {
-      "label": "水墨东方",
-      "append": "水墨留白，远山淡影，意境克制，东方美学与天人合一感，适合地标产品和茶类"
-    },
-    {
-      "label": "手绘插画",
-      "append": "清新手绘插画风，柔和线条与明快色块，亲切治愈，适合年轻客群与社交传播"
-    },
-    {
-      "label": "水彩复古",
-      "append": "复古水彩农家风，红绿黄丰收色调，竹篮与卡通化老农形象，怀旧温暖"
-    },
-    {
-      "label": "老照片怀旧",
-      "append": "老照片质感，棕橙米色调，老瓦片与竹编道具，轻微颗粒感与旧相框边框"
-    },
-    {
-      "label": "3D立体",
-      "append": "3D立体建模质感，食材几何化形态，哑光与高光材质对比，干净现代"
-    },
-    {
-      "label": "拼贴波普",
-      "append": "创意拼贴与不规则版式，抽象图形、细线分隔与小标签点缀，年轻有活力"
-    },
-    {
-      "label": "莫兰迪",
-      "append": "低饱和莫兰迪配色，柔和灰调与哑光质感，安静高级，不抢产品主体"
-    },
-    {
-      "label": "高饱和促销",
-      "append": "高饱和明亮配色，暖光突出食欲，色彩鲜明饱满，货架与信息流里一眼抓人"
-    },
-    {
-      "label": "清新嫩绿",
-      "append": "嫩绿、阳光黄、番茄红等清新明快色调，浅色背景衬托，天然活力感"
-    },
-    {
-      "label": "秋日暖调",
-      "append": "橄榄绿配暖橙的秋日色调，浅米纹理底，侧逆光突出果肉通透感"
-    },
-    {
-      "label": "黑金轻奢",
-      "append": "深色背景配烫金线条与细金边，暗调高级，适合高端礼盒与滋补类特产"
-    },
-    {
-      "label": "丰收喜庆",
-      "append": "丰收节喜庆氛围，麦穗稻穗与红金配色，热烈饱满，节庆感强"
-    },
-    {
-      "label": "乡土质朴",
-      "append": "不刻意精修的质朴山野感，泥土、旧木、牛皮纸与手写随笔，真实有温度"
-    },
-    {
-      "label": "现摘现发",
-      "append": "强调当日清晨采摘不隔夜，带枝叶与露水，用画面传递时间上的新鲜"
-    },
-    {
-      "label": "产地直供",
-      "append": "原产地直供叙事，果园或田间背景与产品同框，缩短从土地到餐桌的距离感"
-    },
-    {
-      "label": "地理标志",
-      "append": "地域文化符号化表达，地名与产地地貌深度绑定，预留地标标识与品名位置",
-      "mode": "overlay"
-    },
-    {
-      "label": "有机绿色",
-      "append": "有机生态联想，绿叶、粗陶、木器与原生态种植元素，干净无污染感"
-    },
-    {
-      "label": "溯源一码",
-      "append": "画面预留溯源码与检测报告小卡片位置，把供应链信息可视化，增强可信度",
-      "mode": "overlay"
-    },
-    {
-      "label": "人工精挑",
-      "append": "人工分拣与颗颗精选的秩序感，果实大小均匀、排列整齐，传递品质可控"
-    },
-    {
-      "label": "冷链直达",
-      "append": "冰袋、保温箱、水珠与冷调光等锁鲜暗示，突出冷链配送与新鲜直达"
-    },
-    {
-      "label": "服务承诺",
-      "append": "预留坏果包赔、顺丰包邮、开箱验货等信任标签区，转化导向",
-      "mode": "overlay"
-    },
-    {
-      "label": "助农振兴",
-      "append": "爱心助农与乡村振兴传播调性，农户笑脸与田园同框，温暖有公益感"
-    },
-    {
-      "label": "当季尝鲜",
-      "append": "当季限定时令感，枝头成熟状态与季节光线，突出过季不候的稀缺感"
-    },
-    {
-      "label": "二十四节气",
-      "append": "结合节气物候设计，如春分茶芽、霜降挂霜，节气元素含蓄入画"
-    },
-    {
-      "label": "春茶上新",
-      "append": "春茶明前茶氛围，嫩芽、茶山薄雾与青瓷茶具，清雅新绿"
-    },
-    {
-      "label": "秋收丰收",
-      "append": "秋收场景，稻穗与果实堆叠，金色低角度暖阳，饱满丰饶"
-    },
-    {
-      "label": "年货节",
-      "append": "年货节氛围，红金配色、灯笼与祥云，礼盒堆叠，热闹喜庆"
-    },
-    {
-      "label": "中秋礼盒",
-      "append": "中秋礼赠场景，圆月、玉兔与暖金配色，礼盒与产品同框，端庄团圆"
-    },
-    {
-      "label": "春节送礼",
-      "append": "春节送礼调性，中国红配烫金，福字与年纹点缀，喜气体面"
-    },
-    {
-      "label": "商务伴手礼",
-      "append": "商务伴手礼极简轻奢，礼盒开盒展示，克制留白，突出送礼有面",
-      "mode": "overlay"
-    },
-    {
-      "label": "企业团购",
-      "append": "企业福利与团购场景，成箱陈列与整齐阵列，突出批量与体面",
-      "mode": "overlay"
-    },
-    {
-      "label": "大字主标题",
-      "append": "画面内生成一句8到12字短促有力的主标题，粗体大字醒目，不遮挡产品主体",
-      "mode": "in_image"
-    },
-    {
-      "label": "书法标题",
-      "append": "画面内生成毛笔书法风格主标题，墨色浓淡自然，配印章，东方气韵",
-      "mode": "in_image"
-    },
-    {
-      "label": "谐音梗文案",
-      "append": "用产品名做谐音梗短文案，俏皮好记，配圆润手写体，适合社交媒体传播",
-      "mode": "in_image"
-    },
-    {
-      "label": "卖点小标签",
-      "append": "画面内排布3到4个卖点小标签，如现摘现发、自然成熟、果肉饱满，小字配绿叶图标",
-      "mode": "in_image"
-    },
-    {
-      "label": "价格爆炸贴",
-      "append": "画面角落生成价格爆炸贴或促销角标，突出到手价与限时信息，红黄醒目",
-      "mode": "in_image"
-    },
-    {
-      "label": "宋体衬线字",
-      "append": "标题用宋体衬线粗体端庄大气，正文用简洁无衬线体，字号层级分明"
-    },
-    {
-      "label": "圆润黑体",
-      "append": "全文圆润黑体、纯色填充字，亲切清晰，适配电商详情页与信息流"
-    },
-    {
-      "label": "竖排文字",
-      "append": "文字竖排右起，配合留白与印章，传统东方版式"
-    },
-    {
-      "label": "左图右文",
-      "append": "左实景右文案版式，左侧产品约占60%，右侧标题与卖点分列，阅读动线从上到下",
-      "mode": "overlay"
-    },
-    {
-      "label": "上图下文",
-      "append": "上方产品主视觉、下方原木色信息条，上方大面积留白放标题，安全边距充足",
-      "mode": "overlay"
-    },
-    {
-      "label": "中心构图",
-      "append": "产品居中占画面约70%，四周适当留白，视觉焦点集中，不塞满画面"
-    },
-    {
-      "label": "电商方形主图",
-      "append": "1:1方形电商主图，主体突出，上方预留标题区、下方预留价格区，构图简洁大气",
-      "mode": "overlay"
-    },
-    {
-      "label": "详情页长图",
-      "append": "9:16竖版详情页头图，预留多屏信息位，风格统一可延展成套系",
-      "mode": "overlay"
-    },
-    {
-      "label": "小红书封面",
-      "append": "3:4竖版社交封面，氛围感强，标题区在上方，适合种草分享"
-    },
-    {
-      "label": "朋友圈海报",
-      "append": "竖版朋友圈海报，信息精简，一眼看懂卖点与价格",
-      "mode": "auto"
-    },
-    {
-      "label": "直播背景",
-      "append": "直播带货背景板，产品与卖点阵列排布，色彩醒目但画面不杂乱",
-      "mode": "auto"
-    },
-    {
-      "label": "线下展板",
-      "append": "线下展板或易拉宝，远视距大字标题，信息层级少而精",
-      "mode": "overlay"
-    },
-    {
-      "label": "智能套版",
-      "append": "自动判断文字与产品的最佳排版方式，标题、卖点、价格智能分层",
-      "mode": "auto"
-    },
-    {
-      "label": "无字主视觉",
-      "append": "纯画面无文字主视觉，干净留白，供后期自由叠加任何文案",
-      "mode": "overlay"
-    }
+    { "id": "scene-solid-bg", "label": "纯色棚拍", "group": "scene", "mode": "overlay", "weight": 4 },
+    { "id": "scene-white", "label": "白底主图", "append": "纯白背景电商主图，产品居中占画面约70%，柔和顶光，边缘干净，四周留白便于叠加标题和价格", "group": "scene", "mode": "overlay", "weight": 5 },
+    { "id": "scene-dining", "label": "餐厅", "group": "scene", "mode": "overlay", "weight": 4 },
+    { "id": "scene-table", "label": "餐桌场景", "append": "家庭餐桌或下午茶摆盘，粗陶碗、白瓷盘配一杯茶，生活化治愈氛围，温馨有质感", "group": "scene" },
+    { "id": "scene-kitchen", "label": "厨房台面", "append": "明亮厨房的操作台面，木砧板、砂锅与干净餐具在侧，窗光自然，日常烟火气", "group": "scene", "weight": 4 },
+    { "id": "scene-orchard", "label": "果园枝头", "append": "清晨果园实景，枝头带露水的新鲜果实，自然侧逆光，背景绿意虚化，传递刚采摘的状态", "group": "scene", "cats": ["fruit", "dried"], "weight": 4 },
+    { "id": "scene-tea-terrace", "label": "梯田茶山", "append": "层叠梯田或茶山云海，清晨薄雾，远山层次分明，产地溯源叙事感，画面开阔", "group": "scene", "cats": ["tea"], "mode": "overlay" },
+    { "id": "scene-tea-mountain", "label": "茶山云雾", "append": "高山茶园云雾缭绕，成排茶垄向远处延伸，晨光斜射，空气通透，鲜叶青翠", "group": "scene", "cats": ["tea"], "weight": 4 },
+    { "id": "scene-tea-desk", "label": "茶席案头", "append": "原木茶席，盖碗或紫砂壶与茶则、茶荷陈列，背景素墙，安静有仪式感", "group": "scene", "cats": ["tea"] },
+    { "id": "scene-garden-dawn", "label": "菜园清晨", "append": "清晨菜园或大棚实景，叶面带露水，竹筐与小铲入镜，湿润泥土气，传递当天下地采摘", "group": "scene", "cats": ["veg"], "weight": 4 },
+    { "id": "scene-rice-field", "label": "稻田麦浪", "append": "稻田或麦田实景，金黄穗浪与远山，低角度逆光，颗粒饱满压弯枝头", "group": "scene", "cats": ["grain"], "weight": 4 },
+    { "id": "scene-mushroom", "label": "林下菇棚", "append": "林下或菇棚实景，菌棒与层架整齐排列，散射柔光，湿润清新，原生态种植感", "group": "scene", "cats": ["fungus"], "weight": 4 },
+    { "id": "scene-farm", "label": "农场散养", "append": "散养农场或果园放养实景，鸡群在林间草地活动，晨光与草地质感，真实可溯源", "group": "scene", "cats": ["meat"] },
+    { "id": "scene-live-water", "label": "活水鱼塘", "append": "活水鱼塘或渔船甲板实景，水面反光，渔网与水箱入镜，突出鲜活出水", "group": "scene", "cats": ["meat"], "weight": 4 },
+    { "id": "scene-bee", "label": "蜂场蜂巢", "append": "蜂场实景，蜂箱与蜂巢蜜脾入镜，阳光下的琥珀色蜜层，自然原生态", "group": "scene", "cats": ["tonic"] },
+    { "id": "scene-herb-field", "label": "药田山野", "append": "山野药田或林下种植基地，植株与采收工具入镜，晨雾与自然光，原产地感", "group": "scene", "cats": ["tonic"] },
+    { "id": "scene-flower-field", "label": "花田花海", "append": "花田或温室花棚实景，成片花海自然延伸，逆光花瓣透亮，浪漫通透", "group": "scene", "cats": ["flower"], "weight": 4 },
+    { "id": "scene-harvest", "label": "丰收喜庆", "append": "丰收节喜庆氛围，麦穗稻穗与红金配色，热烈饱满，节庆感强", "group": "scene", "cats": ["grain", "fruit"] },
+    { "id": "scene-autumn", "label": "秋收丰收", "append": "秋收场景，稻穗与果实堆叠，金色低角度暖阳，饱满丰饶", "group": "scene", "cats": ["grain", "fruit"] },
+    { "id": "scene-newyear", "label": "年货节", "append": "年货节氛围，红金配色、灯笼与祥云，礼盒堆叠，热闹喜庆", "group": "scene" },
+    { "id": "scene-midautumn", "label": "中秋礼盒", "append": "中秋礼赠场景，圆月、玉兔与暖金配色，礼盒与产品同框，端庄团圆", "group": "scene" },
+    { "id": "scene-spring", "label": "春节送礼", "append": "春节送礼调性，中国红配烫金，福字与年纹点缀，喜气体面", "group": "scene" },
+    { "id": "scene-warehouse", "label": "产地分拣", "append": "产地分拣与打包车间，成箱码放、分级台面与称重秤，真实发货场景，突出供应链可控", "group": "scene" },
+    { "id": "scene-wholesale", "label": "批发档口", "append": "批发市场档口或产地仓，成箱陈列与称重台面，大宗交易感", "group": "scene", "cats": ["grain", "veg", "fruit", "meat"], "weight": 2 },
+    { "id": "prop-wood-table", "label": "木桌", "group": "prop", "weight": 4 },
+    { "id": "prop-beige", "label": "浅米纹理", "append": "浅米色纹理纸背景，柔和渐变光晕，暖调干净通透，画面上方大面积留白", "group": "prop", "mode": "overlay" },
+    { "id": "prop-wood-top", "label": "原木台面", "append": "自然木纹台面，浅原木米色，45度侧视，背景绿色虚化，质朴农家感", "group": "prop", "mode": "overlay" },
+    { "id": "prop-dark-slate", "label": "深色石板", "append": "黑色石板或深色木板背景，侧光突出产品色泽与纹理，适合红黄系鲜果和干货", "group": "prop", "cats": ["fruit", "dried", "meat", "fungus"], "mode": "overlay" },
+    { "id": "prop-linen", "label": "麻布粗布", "append": "麻布、粗布或草席背景，麻绳与粗陶碗点缀，道具不超过三样，质朴手作感", "group": "prop" },
+    { "id": "prop-bamboo-basket", "label": "竹篮竹匾", "append": "竹篮或竹匾盛放产品，周围自然散落几颗，编织纹理清晰，前景带景深虚化", "group": "prop", "weight": 4 },
+    { "id": "prop-ceramic", "label": "粗陶木器", "append": "粗陶碗盘、木勺与藤编垫搭配，材质朴素，衬托农产品的手作与在地感", "group": "prop" },
+    { "id": "prop-sun-dry", "label": "竹匾晾晒", "append": "竹匾摊开晾晒，颗粒或干货均匀铺满，阳光斜照，自然晒制感", "group": "prop", "cats": ["dried", "fungus", "tea"] },
+    { "id": "prop-glass-jar", "label": "玻璃罐密封", "append": "透明玻璃密封罐分装，标签留白，颗粒清晰，干净可储存", "group": "prop", "cats": ["dried", "tonic", "tea"] },
+    { "id": "prop-sack", "label": "麻袋木桶", "append": "粗麻袋、木桶或陶缸盛装，颗粒自然溢出，堆叠有分量，突出原粮大宗感", "group": "prop", "cats": ["grain"] },
+    { "id": "prop-cutting-board", "label": "砧板生鲜", "append": "厚木砧板与厨刀，生鲜整块或切面陈列，血水处理干净，专业后厨感", "group": "prop", "cats": ["meat"] },
+    { "id": "prop-egg-tray", "label": "蛋托草编", "append": "草编蛋托或竹篮盛蛋，蛋壳自然色差，暖光侧照，突出土鸡蛋的质朴", "group": "prop", "cats": ["meat"], "weight": 4 },
+    { "id": "prop-tea-set", "label": "茶具盖碗", "append": "白瓷盖碗或紫砂壶，茶汤澄澈，茶则与茶荷点缀，素色背景", "group": "prop", "cats": ["tea"] },
+    { "id": "prop-vase", "label": "花器水养", "append": "玻璃或陶制花器水养，水面与枝条倒影，素墙背景，清透雅致", "group": "prop", "cats": ["flower"] },
+    { "id": "prop-kraft", "label": "牛皮纸包装", "append": "牛皮纸袋、棉麻束口与麻绳捆扎，手写标签，朴素环保的农产品包装感", "group": "prop" },
+    { "id": "prop-ice", "label": "冰鲜水花", "append": "冰块、水花与清澈水体点缀，冷调清透，突出鲜活出水与冷链保鲜", "group": "prop", "cats": ["meat", "fruit"] },
+    { "id": "light-window", "label": "窗边自然光", "append": "窗边柔和自然光，侧上方45度主光，细腻高光与柔和投影，通透有食欲，不做过度修饰", "group": "light", "weight": 4 },
+    { "id": "light-back", "label": "逆光通透", "append": "侧逆光穿过产品边缘，半透明质感与轮廓光，背景压暗，干净高级", "group": "light" },
+    { "id": "light-softbox", "label": "柔和棚拍光", "append": "柔光箱大面积布光，阴影过渡细腻，产品无硬反光，电商级干净", "group": "light" },
+    { "id": "light-hard", "label": "硬光投影", "append": "单点硬光制造清晰投影与几何光斑，明暗对比强，现代杂志感", "group": "light", "weight": 2 },
+    { "id": "light-sunset", "label": "暖阳斜照", "append": "低角度暖阳斜照，长投影与金色边缘光，傍晚田间氛围", "group": "light" },
+    { "id": "light-cold", "label": "冷调清透", "append": "冷白调清透光，薄雾与水汽，突出新鲜与冷链感", "group": "light", "cats": ["meat", "veg", "fruit"] },
+    { "id": "light-dew", "label": "露水水珠", "append": "果皮与叶面带晶莹水珠、果霜或绒毛，微距特写，还原刚采摘的自然状态", "group": "light", "cats": ["fruit", "veg", "flower"], "weight": 4 },
+    { "id": "light-steam", "label": "热气腾腾", "append": "刚出锅或冲泡的热气与蒸汽，暖光逆光勾勒，传递现做现吃的温度", "group": "light", "cats": ["grain", "meat", "tea", "tonic"] },
+    { "id": "style-premium", "label": "高端", "group": "style", "weight": 4 },
+    { "id": "style-minimal", "label": "极简高级", "append": "极简留白 ins 风，主体突出，低饱和米白浅灰配色，克制的高级感", "group": "style", "mode": "overlay" },
+    { "id": "style-guochao", "label": "新中式国潮", "append": "新中式国潮风，水墨山峦、祥云与在地文化纹样，朱红配烫金，宋体标题，重文化叙事不堆符号", "group": "style" },
+    { "id": "style-ink", "label": "水墨东方", "append": "水墨留白，远山淡影，意境克制，东方美学与天人合一感，适合地标产品和茶类", "group": "style" },
+    { "id": "style-handdrawn", "label": "手绘插画", "append": "清新手绘插画风，柔和线条与明快色块，亲切治愈，适合年轻客群与社交传播", "group": "style", "weight": 2 },
+    { "id": "style-watercolor", "label": "水彩复古", "append": "复古水彩农家风，红绿黄丰收色调，竹篮与卡通化老农形象，怀旧温暖", "group": "style" },
+    { "id": "style-oldphoto", "label": "老照片怀旧", "append": "老照片质感，棕橙米色调，老瓦片与竹编道具，轻微颗粒感与旧相框边框", "group": "style", "weight": 2 },
+    { "id": "style-3d", "label": "3D立体", "append": "3D立体建模质感，食材几何化形态，哑光与高光材质对比，干净现代", "group": "style", "weight": 2 },
+    { "id": "style-collage", "label": "拼贴波普", "append": "创意拼贴与不规则版式，抽象图形、细线分隔与小标签点缀，年轻有活力", "group": "style", "weight": 2 },
+    { "id": "style-morandi", "label": "莫兰迪", "append": "低饱和莫兰迪配色，柔和灰调与哑光质感，安静高级，不抢产品主体", "group": "style" },
+    { "id": "style-promo", "label": "高饱和促销", "append": "高饱和明亮配色，暖光突出食欲，色彩鲜明饱满，货架与信息流里一眼抓人", "group": "style" },
+    { "id": "style-fresh-green", "label": "清新嫩绿", "append": "嫩绿、阳光黄、番茄红等清新明快色调，浅色背景衬托，天然活力感", "group": "style", "cats": ["fruit", "veg", "tea"] },
+    { "id": "style-autumn", "label": "秋日暖调", "append": "橄榄绿配暖橙的秋日色调，浅米纹理底，侧逆光突出果肉通透感", "group": "style", "cats": ["fruit", "grain", "dried"] },
+    { "id": "style-blackgold", "label": "黑金轻奢", "append": "深色背景配烫金线条与细金边，暗调高级，适合高端礼盒与滋补类特产", "group": "style", "cats": ["tea", "tonic", "dried", "meat"] },
+    { "id": "style-rustic", "label": "乡土质朴", "append": "不刻意精修的质朴山野感，泥土、旧木、牛皮纸与手写随笔，真实有温度", "group": "style", "weight": 4 },
+    { "id": "style-real", "label": "写实商摄", "append": "高清商业生鲜摄影，真实色泽与质感，克制后期，产品不变形不色差", "group": "style", "weight": 5 },
+    { "id": "style-poster", "label": "海报感", "group": "style" },
+    { "id": "angle-origin", "label": "产地溯源", "append": "采摘的手、装满果实的竹筐、沾着泥土的胶鞋入镜，真实纪实感，让人和土地出场", "group": "angle", "weight": 4 },
+    { "id": "angle-direct", "label": "产地直供", "append": "原产地直供叙事，果园或田间背景与产品同框，缩短从土地到餐桌的距离感", "group": "angle" },
+    { "id": "angle-gi", "label": "地理标志", "append": "地域文化符号化表达，地名与产地地貌深度绑定，预留地标标识与品名位置", "group": "angle", "mode": "overlay" },
+    { "id": "angle-organic", "label": "有机绿色", "append": "有机生态联想，绿叶、粗陶、木器与原生态种植元素，干净无污染感", "group": "angle" },
+    { "id": "angle-trace", "label": "溯源一码", "append": "画面预留溯源码与检测报告小卡片位置，把供应链信息可视化，增强可信度", "group": "angle", "mode": "overlay" },
+    { "id": "angle-handpick", "label": "人工精挑", "append": "人工分拣与颗颗精选的秩序感，大小均匀、排列整齐，传递品质可控", "group": "angle" },
+    { "id": "angle-coldchain", "label": "冷链直达", "append": "冰袋、保温箱、水珠与冷调光等锁鲜暗示，突出冷链直达与到手新鲜", "group": "angle", "cats": ["meat", "fruit", "veg"] },
+    { "id": "angle-service", "label": "服务承诺", "append": "预留坏果包赔、顺丰包邮、开箱验货等信任标签区，转化导向", "group": "angle", "mode": "overlay" },
+    { "id": "angle-helpfarm", "label": "助农振兴", "append": "爱心助农与乡村振兴传播调性，农户笑脸与田园同框，温暖有公益感", "group": "angle", "weight": 2 },
+    { "id": "angle-season", "label": "当季尝鲜", "append": "当季限定时令感，枝头成熟状态与季节光线，突出过季不候的稀缺感", "group": "angle", "cats": ["fruit", "veg", "tea", "fungus"] },
+    { "id": "angle-solarterm", "label": "二十四节气", "append": "结合节气物候设计，如春分茶芽、霜降挂霜，节气元素含蓄入画", "group": "angle", "weight": 2 },
+    { "id": "angle-springtea", "label": "春茶上新", "append": "春茶明前茶氛围，嫩芽、茶山薄雾与青瓷茶具，清雅新绿", "group": "angle", "cats": ["tea"] },
+    { "id": "angle-fresh-pick", "label": "现摘现发", "append": "强调当日清晨采摘不隔夜，带枝叶与露水，用画面传递时间上的新鲜", "group": "angle", "cats": ["fruit", "veg", "fungus"] },
+    { "id": "angle-fresh", "label": "新鲜", "group": "angle", "weight": 2 },
+    { "id": "angle-cut", "label": "切开剖面", "append": "产品半切或掰开，果肉纹理、汁水与籽清晰可见，切面新鲜水润不氧化", "group": "angle", "cats": ["fruit", "veg"], "weight": 4 },
+    { "id": "angle-juicy", "label": "一口爆汁", "append": "掰开或挤压瞬间的爆汁特写，动态汁水飞溅，冲击力强，直给多汁口感", "group": "angle", "cats": ["fruit"] },
+    { "id": "angle-macro", "label": "微距特写", "append": "微距浅景深特写，放大表皮纹理、颗粒或果肉纤维，超高清写实质感", "group": "angle" },
+    { "id": "angle-hand", "label": "手入镜", "append": "干净的手捧起、掰开或倾倒产品入镜，增强真实感与人情味，不戴首饰", "group": "angle" },
+    { "id": "angle-flatlay", "label": "俯拍平铺", "append": "90度俯拍平铺构图，食材与道具错落排列，几何秩序感，适合社交媒体封面", "group": "angle" },
+    { "id": "angle-size", "label": "大小参照", "append": "手掌或常见参照物入镜，直观展示真实大小，减少图文不符的顾虑", "group": "angle" },
+    { "id": "angle-rice", "label": "米粒特写", "append": "米粒或杂粮铺满画面微距，颗粒饱满均匀，浅景深，干净背景", "group": "angle", "cats": ["grain"] },
+    { "id": "angle-oil", "label": "油滴拉丝", "append": "食用油倾倒或滴落的粘稠拉丝瞬间，透光琥珀色，突出纯度高", "group": "angle", "cats": ["grain"] },
+    { "id": "angle-flour", "label": "面粉扬尘", "append": "面粉扬起或手指划过粉堆，细腻粉尘在光束中浮动，质感蓬松", "group": "angle", "cats": ["grain"], "weight": 2 },
+    { "id": "angle-teasoup", "label": "茶汤汤色", "append": "茶汤注入公道杯，汤色透亮，逆光看茶汤层次，水汽与光斑", "group": "angle", "cats": ["tea"] },
+    { "id": "angle-teaknead", "label": "揉捻制茶", "append": "手工揉捻或炒茶的手部动作，茶青在锅中翻动，热气与专注感", "group": "angle", "cats": ["tea"], "weight": 2 },
+    { "id": "angle-honey", "label": "蜜滴拉丝", "append": "蜂蜜从勺上缓缓拉丝滴落，琥珀透光，粘稠质感清晰", "group": "angle", "cats": ["tonic"] },
+    { "id": "angle-herbslice", "label": "原料切片", "append": "原料切片或整株平铺展示，纹理与切面清晰，配小标签，成分透明", "group": "angle", "cats": ["tonic"] },
+    { "id": "angle-yolk", "label": "蛋黄特写", "append": "磕开的土鸡蛋，橙红蛋黄饱满挺立，蛋清浓稠，微距特写", "group": "angle", "cats": ["meat"] },
+    { "id": "angle-mushroomcap", "label": "菌盖纹理", "append": "菌盖褶皱与菌柄纤维微距，水润挺括，纹理清晰可辨", "group": "angle", "cats": ["fungus"] },
+    { "id": "angle-petal", "label": "花瓣细节", "append": "花瓣纹理与晨露微距，边缘透光，色彩层次细腻", "group": "angle", "cats": ["flower"] },
+    { "id": "angle-crate", "label": "整筐码放", "append": "整筐整齐码放或分级堆叠，数量感与规格一致，批发与团购场景适用", "group": "angle" },
+    { "id": "angle-dirty", "label": "现采带泥", "append": "带着泥土和根须的采收状态，未经修饰，真实新鲜", "group": "angle", "cats": ["veg", "fungus"] },
+    { "id": "angle-snap", "label": "手掰断茎", "append": "手掰断茎或叶梗，断面水润纤维清晰，脆嫩感直接", "group": "angle", "cats": ["veg"], "weight": 2 },
+    { "id": "angle-soak", "label": "干货泡发", "append": "干货泡发后的涨发状态，质地厚实饱满，与干品并列展示", "group": "angle", "cats": ["dried", "fungus"] },
+    { "id": "copy-slogan", "label": "写上宣传语", "group": "copy", "mode": "in_image", "weight": 4 },
+    { "id": "copy-bigtitle", "label": "大字主标题", "append": "画面内生成一句8到12字短促有力的主标题，粗体大字醒目，不遮挡产品主体", "group": "copy", "mode": "in_image", "weight": 4 },
+    { "id": "copy-calligraphy", "label": "书法标题", "append": "画面内生成毛笔书法风格主标题，墨色浓淡自然，配印章，东方气韵", "group": "copy", "mode": "in_image" },
+    { "id": "copy-pun", "label": "谐音梗文案", "append": "用产品名做谐音梗短文案，俏皮好记，配圆润手写体，适合社交媒体传播", "group": "copy", "mode": "in_image", "weight": 2 },
+    { "id": "copy-tags", "label": "卖点小标签", "append": "画面内排布3到4个卖点小标签，如现摘现发、自然成熟、果肉饱满，小字配绿叶图标", "group": "copy", "mode": "in_image" },
+    { "id": "copy-priceburst", "label": "价格爆炸贴", "append": "画面角落生成价格爆炸贴或促销角标，突出到手价与限时信息，红黄醒目", "group": "copy", "mode": "in_image" },
+    { "id": "copy-serif", "label": "宋体衬线字", "append": "标题用宋体衬线粗体端庄大气，正文用简洁无衬线体，字号层级分明", "group": "copy" },
+    { "id": "copy-rounded", "label": "圆润黑体", "append": "全文圆润黑体、纯色填充字，亲切清晰，适配电商详情页与信息流", "group": "copy", "weight": 2 },
+    { "id": "copy-vertical", "label": "竖排文字", "append": "文字竖排右起，配合留白与印章，传统东方版式", "group": "copy", "weight": 2 },
+    { "id": "copy-origin-note", "label": "产地小字标注", "append": "画面角落小字标注产地与规格，宋体细字，克制不抢主体", "group": "copy", "mode": "in_image", "weight": 2 },
+    { "id": "copy-spec-bar", "label": "参数规格条", "append": "画面底部预留规格参数条，净含量、等级、保质期分列，小字清晰", "group": "copy", "mode": "overlay" },
+    { "id": "copy-brew", "label": "冲泡说明", "append": "预留冲泡或食用方法小图示区，三步图示配短句，信息清楚", "group": "copy", "cats": ["tea", "tonic", "dried"], "mode": "overlay", "weight": 2 },
+    { "id": "copy-handnote", "label": "手写便签", "append": "手写体便签或贴纸，写一句口语化推荐语，随性质朴", "group": "copy", "mode": "in_image", "weight": 2 },
+    { "id": "copy-auto", "label": "智能套版", "append": "自动判断文字与产品的最佳排版方式，标题、卖点、价格智能分层", "group": "copy", "mode": "auto", "weight": 2 },
+    { "id": "format-giftbox", "label": "礼盒", "group": "format" },
+    { "id": "format-business", "label": "商务伴手礼", "append": "商务伴手礼极简轻奢，礼盒开盒展示，克制留白，突出送礼有面", "group": "format", "mode": "overlay" },
+    { "id": "format-groupbuy", "label": "企业团购", "append": "企业福利与团购场景，成箱陈列与整齐阵列，突出批量与体面", "group": "format", "mode": "overlay", "weight": 2 },
+    { "id": "format-sidelayout", "label": "左图右文", "append": "左实景右文案版式，左侧产品约占60%，右侧标题与卖点分列，阅读动线从上到下", "group": "format", "mode": "overlay" },
+    { "id": "format-toplayout", "label": "上图下文", "append": "上方产品主视觉、下方原木色信息条，上方大面积留白放标题，安全边距充足", "group": "format", "mode": "overlay" },
+    { "id": "format-center", "label": "中心构图", "append": "产品居中占画面约70%，四周适当留白，视觉焦点集中，不塞满画面", "group": "format", "weight": 4 },
+    { "id": "format-ecom", "label": "电商方形主图", "append": "1:1方形电商主图，主体突出，上方预留标题区、下方预留价格区，构图简洁大气", "group": "format", "mode": "overlay", "weight": 4 },
+    { "id": "format-detail", "label": "详情页长图", "append": "9:16竖版详情页头图，预留多屏信息位，风格统一可延展成套系", "group": "format", "mode": "overlay" },
+    { "id": "format-xhs", "label": "小红书封面", "append": "3:4竖版社交封面，氛围感强，标题区在上方，适合种草分享", "group": "format" },
+    { "id": "format-moments", "label": "朋友圈海报", "append": "竖版朋友圈海报，信息精简，一眼看懂卖点与价格", "group": "format", "mode": "auto" },
+    { "id": "format-live", "label": "直播背景", "append": "直播带货背景板，产品与卖点阵列排布，色彩醒目但画面不杂乱", "group": "format", "mode": "auto", "weight": 2 },
+    { "id": "format-offline", "label": "线下展板", "append": "线下展板或易拉宝，远视距大字标题，信息层级少而精", "group": "format", "mode": "overlay", "weight": 2 },
+    { "id": "format-directbox", "label": "产地直发箱", "append": "产地直发纸箱与填充物，开箱可见产品，突出从源头装箱发货", "group": "format", "mode": "overlay", "weight": 2 },
+    { "id": "format-notext", "label": "无字主视觉", "append": "纯画面无文字主视觉，干净留白，供后期自由叠加任何文案", "group": "format", "mode": "overlay", "weight": 4 }
   ]
 }

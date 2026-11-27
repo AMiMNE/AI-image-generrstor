@@ -1,8 +1,10 @@
 {
-  "$comment": "可选字体清单：加一行就能在页面上选到，不用改代码。file 可写相对 assets/fonts 的文件名，也可写绝对路径（先用系统字体看效果）。weight 400/700 各一行。删掉某行就下线该字体。",
+  "$comment": "可选字体清单：加一行就能在页面上选到，不用改代码。file 可写相对 assets/fonts 的文件名，也可写绝对路径（先用系统字体看效果）。weight 400/700 各一行。删掉某行就下线该字体。Noto Sans SC 为 OFL 开源授权，可随仓库分发；Deng 仅本地授权使用，不入库。",
   "fonts": [
-    { "id": "CJK", "label": "默认（Deng）", "file": "Deng.ttf", "weight": 400 },
-    { "id": "CJK", "label": "默认（Deng 粗）", "file": "Dengb.ttf", "weight": 700 },
+    { "id": "CJK", "label": "默认（Noto）", "file": "NotoSansSC-Regular.otf", "weight": 400 },
+    { "id": "CJK", "label": "默认（Noto 粗）", "file": "NotoSansSC-Bold.otf", "weight": 700 },
+    { "id": "Deng", "label": "等线（仅本地）", "file": "Deng.ttf", "weight": 400 },
+    { "id": "Deng", "label": "等线粗（仅本地）", "file": "Dengb.ttf", "weight": 700 },
     { "id": "kai", "label": "楷体（系统字体·仅本地演示）", "file": "C:/Windows/Fonts/simkai.ttf", "weight": 400 },
     { "id": "xingkai", "label": "行楷（系统字体·仅本地演示）", "file": "C:/Windows/Fonts/STXINGKA.TTF", "weight": 400 }
   ]

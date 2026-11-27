@@ -1,0 +1,11 @@
+node_modules
+.git
+.env
+.env.*
+out
+data/uploads
+data/ai
+data/drafts
+*.log
+startend.txt
+DEPLOY-NETLIFY.md

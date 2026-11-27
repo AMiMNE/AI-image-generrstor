@@ -21,6 +21,13 @@ const DEFAULTS = {
   },
   // 进度弹窗的文案与预估时长（只影响观感，不代表真实进度）
   progress: {
+    upload: {
+      title: '正在处理这张照片',
+      expectedMs: 3500,
+      steps: ['读照片', '抠掉背景', '看看主体占多大', '快好了'],
+      hint: '手机拍的也行，背景越干净抠得越快',
+      done: '照片处理好了',
+    },
     brief: { title: '正在看图，想怎么摆', expectedMs: 6000, steps: ['读懂你的需求', '挑场景和配色', '排文案位置', '快好了'], done: '好了，看看效果' },
     image: {
       title: '正在画图，请稍等',
@@ -41,6 +48,7 @@ export function loadUI() {
       text: raw.text && typeof raw.text === 'object' ? raw.text : {},
       placeholders: { ...DEFAULTS.placeholders, ...(raw.placeholders || {}) },
       progress: {
+        upload: { ...DEFAULTS.progress.upload, ...(raw.progress?.upload || {}) },
         brief: { ...DEFAULTS.progress.brief, ...(raw.progress?.brief || {}) },
         image: { ...DEFAULTS.progress.image, ...(raw.progress?.image || {}) },
       },
@@ -51,6 +59,7 @@ export function loadUI() {
       text: {},
       placeholders: { ...DEFAULTS.placeholders },
       progress: {
+        upload: { ...DEFAULTS.progress.upload },
         brief: { ...DEFAULTS.progress.brief },
         image: { ...DEFAULTS.progress.image },
       },

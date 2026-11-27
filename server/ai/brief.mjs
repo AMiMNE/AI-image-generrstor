@@ -3,6 +3,9 @@ import { BANK } from '../copywriter.mjs';
 import { parseDemand } from '../suggest.mjs';
 import { listTextStyles } from '../../src/assets/textstyles.mjs';
 import { loadBriefSpec } from '../../src/assets/briefprompts.mjs';
+import { loadChipLib } from '../../src/assets/chips.mjs';
+import { loadCombos } from '../../src/assets/combos.mjs';
+import { loadNeutralSlogans } from '../../src/assets/slogans.mjs';
 import { chatJson } from './llm.mjs';
 
 // 意向路由 + 设计简报
@@ -42,22 +45,22 @@ function sceneOf(style, demand = '') {
   if (style === 'premium') {
     return { label: '高端', text: '深色大理石台面，侧逆光，极简背景' };
   }
-  return { label: '果园', text: '果园木桌，清晨自然光，背景是虚化的绿叶' };
-}
-
-// 用户卖的不是档案里那一样（如档案苹果、用户西瓜）时，别再拿档案的卖点/角标去凑
-function sameAsProfile(product = {}, texts = {}, demand = '') {
-  const title = String(texts?.title || '').trim();
-  const demandText = String(demand || '');
-  const pool = [product.title, product.categoryLabel, product.category].filter(Boolean).join(' ');
-  if (!pool) return true;
-  if (title) return pool.includes(title) || title.includes(String(product.title || '\u0000'));
-  const mentioned = FRUIT_WORDS.find((w) => demandText.includes(w)) || '';
-  if (mentioned) return pool.includes(mentioned);
-  return true;
+  // 默认场景不再默认"果园"：没提品类时，大米/茶叶/鸡蛋都可能在用这套兜底
+  return { label: '桌面', text: '简洁的木质台面，清晨自然光，背景干净虚化' };
 }
 
 function fallbackCopy(product, style) {
+  // 只有"档案就是这一单"时才用水果模板句式；认不出来的商品宁可留空，也不写果肉/爆汁
+  if (!product?._fromProfile) {
+    return {
+      title: product?.title || '',
+      subtitle: '',
+      originLabel: product?.originLabel || '',
+      points: [],
+      badge: product?.badge || '',
+      price: product?.price || '',
+    };
+  }
   const gen = BANK[style] || BANK.fresh;
   const data = gen(product);
   return {
@@ -129,34 +132,76 @@ function extractQuoted(demand = '') {
   return m ? m[1].trim() : '';
 }
 
-// 常见品类词：用户需求里提到的品类优先于本机那份示例档案
-const FRUIT_WORDS = [
-  '苹果', '柑橘', '橙子', '橘子', '桃', '桃子', '梨', '葡萄', '草莓', '西瓜', '哈密瓜',
-  '樱桃', '蓝莓', '猕猴桃', '芒果', '柚子', '柿子', '石榴', '枣', '荔枝', '龙眼',
-  '菠萝', '香蕉', '火龙果', '山竹', '杨梅', '枇杷', '柠檬', '提子', '圣女果', '土豆',
-  '红薯', '玉米', '大米', '花生', '茶叶', '蜂蜜', '土鸡蛋', '菌菇', '木耳', '核桃',
-];
+// 品类词表只维护一份：直接取 assets/prompts/chips.json 的 categories.keywords。
+// 需求里提到哪个农产品（取最长命中，避免「山茶油」被当成「茶」）就按它写标题。
+// 只认两字以上的词：单字「橙」「梨」容易在「橙色背景」这类描述里误伤。
+// 这些词是场景/品类泛称，不能当商品名（否则「放在茶园里」会变成商品名「茶园」）。
+const NON_PRODUCT_WORDS = new Set([
+  '水果', '蔬菜', '干货', '海鲜', '水产', '菌菇', '食用菌', '菌类', '菌子', '花卉', '绿植',
+  '茶山', '茶园', '茶汤', '茶青', '茶树', '泡茶', '喝茶', '花田', '花园', '花朵', '花材',
+  '产地', '田间', '山野',
+]);
+
+function mentionedProductWord(demand = '') {
+  const s = String(demand || '');
+  if (!s) return '';
+  let best = '';
+  for (const cat of loadChipLib().categories) {
+    for (const kw of cat.keywords || []) {
+      const w = String(kw || '').trim();
+      if (w.length < 2 || NON_PRODUCT_WORDS.has(w)) continue;
+      if (w.length > best.length && s.includes(w)) best = w;
+    }
+  }
+  return best;
+}
+
+function isExampleProfile(product = {}) {
+  return product?._role === 'example';
+}
 
 /**
- * 本机的 example.json 只是示例档案，**用户填写的才是这单货**。
- * 优先级：用户填的字段 > 需求里提到的品类 > 档案默认值。
+ * 这单商品信息的唯一来源：用户填写 > 照片识别结果 > 需求里提到的品类 > 非示例档案。
+ * 示例档案（example.json）只用于页面演示，**绝不进提示词/文案**——
+ * 否则用户不填商品名，画面就会被脑补成档案里的苹果。
  */
-function effectiveProduct(product = {}, texts = {}, demand = '') {
-  const cleanText = (v, max) => clean(v, max);
-  const demandText = String(demand || '');
-  const mentioned = FRUIT_WORDS.find((w) => demandText.includes(w)) || '';
-  const title = cleanText(texts?.title, 30)
-    || (mentioned && product.title && !String(product.title).includes(mentioned) ? mentioned : '')
-    || product.title
-    || mentioned;
+function effectiveProduct(product = {}, texts = {}, demand = '', recognition = {}) {
+  const rec = recognition && typeof recognition === 'object' ? recognition : {};
+  const mentioned = mentionedProductWord(demand);
+  const profile = isExampleProfile(product) ? {} : product;
+  const title = clean(texts?.title, 30) || clean(rec.name, 30) || mentioned || clean(profile.title, 30);
+  const originLabel = clean(texts?.originLabel, 30) || clean(rec.origin, 30) || clean(profile.originLabel, 30);
+  const price = clean(texts?.price, 20) || clean(rec.price, 20) || clean(profile.price, 20);
+  const spec = clean(rec.spec, 20) || clean(profile.spec, 20);
+  const categoryLabel = clean(rec.categoryLabel, 20) || clean(rec.category, 20) || mentioned || clean(profile.categoryLabel, 20);
+  const points = (Array.isArray(rec.sellingPoints) && rec.sellingPoints.length ? rec.sellingPoints : profile.points) || [];
   return {
-    ...product,
+    ...profile,
     title,
-    originLabel: cleanText(texts?.originLabel, 30) || product.originLabel || '',
-    price: cleanText(texts?.price, 20) || product.price || '',
-    // 档案里的品类标签也跟着用户走，避免文案写成"苹果"
-    categoryLabel: mentioned || product.categoryLabel || '',
+    originLabel,
+    price,
+    spec,
+    categoryLabel,
+    points,
+    badge: clean(profile.badge, 8),
+    subtitle: clean(profile.subtitle, 30),
+    // 档案就是这一单（非示例且标题一致）时，才允许用档案的水果模板文案
+    _fromProfile: Boolean(profile.title && title === clean(profile.title, 30)),
+    _hasFacts: Boolean(title || originLabel || price),
   };
+}
+
+// 模型/兜底给出的文案里，凡是没有真实来源的字段一律清空，别让"苹果产地 39.9"漏到海报和灰字里
+function enforceFacts(copy = {}, facts = {}) {
+  if (!facts.title) {
+    copy.title = '';
+    copy.subtitle = '';
+    copy.points = [];
+    copy.badge = '';
+  }
+  if (!facts.originLabel) copy.originLabel = '';
+  if (!facts.price) copy.price = '';
+  return copy;
 }
 
 function sloganCandidates(product, demand) {
@@ -169,7 +214,7 @@ function sloganCandidates(product, demand) {
     if (first) list.push(first.slice(0, 8));
   }
   if (product.title) list.push(product.title.slice(0, 6));
-  list.push('当季鲜果');
+  // 不再硬塞「当季鲜果」：认不出商品时宁可不出宣传语，也不写一句对不上的水果话
   return [...new Set(list.map((s) => clean(s, 12)).filter(Boolean))];
 }
 
@@ -188,7 +233,29 @@ function pickSlogan(product, demand, textMode) {
   if (textMode === 'in_image') {
     return candidates.find((c) => isImageText(c)) || '';
   }
-  return candidates[0] || product.badge || '当季鲜果';
+  return candidates[0] || product.badge || '';
+}
+
+// ---- 中性宣传语库（2026-11-27 加）----
+// 用户什么都没填（商品名/产地/价格/宣传语都没给）时，图上文字从库中随机取一句。
+// 只取过得了 isImageText 的：不写极限词、功效词、认证和价格。
+let lastNeutralSlogan = '';
+let lastComboText = '';
+
+function pickNeutralSlogan() {
+  const list = loadNeutralSlogans().filter((s) => isImageText(s));
+  if (!list.length) return '';
+  const pool = list.length > 1 ? list.filter((s) => s !== lastNeutralSlogan) : list;
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  lastNeutralSlogan = pick;
+  return pick;
+}
+
+function needsNeutralSlogan(facts = {}, sloganHint = '', demand = '') {
+  if (facts?._hasFacts) return false; // 有商品名/产地/价格任一，就不再"什么都没有"
+  if (clean(sloganHint, 12).replace(/[「」“”"']/g, '')) return false; // 用户自己写了宣传语
+  if (extractQuoted(demand)) return false; // 需求里用引号指定了要写的字
+  return true;
 }
 
 // 用户自己写的场景/道具/人物细节，不能被模板场景覆盖掉
@@ -298,6 +365,7 @@ function pickPosterSlots({ copy = {}, texts = {}, rawTitle = '' }) {
       const v = String(p || '');
       if (!v) return false;
       if (title && v.includes(title)) return false;
+      if (badge && v === badge) return false;
       if (price && v.includes(price.replace(/\s+/g, ''))) return false;
       if (price && v.replace(/\s+/g, '').includes(price)) return false;
       return true;
@@ -322,16 +390,26 @@ function buildPosterPrompt({ product, scene, demand = '', slots }) {
   const sceneText = detail.length >= 6 ? detail : scene.text;
   const layout = slots.layout || 'bottom';
   const layoutBody = (SPEC.prompt.posterLayout || {})[layout] || (SPEC.prompt.posterLayout || {}).bottom || '';
-  const pointsText = slots.points.length ? slots.points.join(' / ') : product.badge || '';
+  // 一个字的来源都没有：出无字海报底图，绝不拿档案/常识补标题
+  if (!slots.list || !slots.list.length) {
+    return fill(SPEC.prompt.posterNoText, { scene: sceneText, layoutBody })
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+  const pointsText = slots.points.join(' / ');
   return fill(SPEC.prompt.poster, {
     scene: sceneText,
     layoutBody,
-    title: slots.title || product.title || '当季鲜果',
-    originSpec: slots.originSpec || '产地直发',
+    title: slots.title || '',
+    originSpec: slots.originSpec || '',
     price: slots.price || '',
     points: pointsText,
     badge: slots.badge || '',
   })
+    // 没有内容的角色整行删掉，否则模型看到“主标题：”空着就会自己编一个
+    .split('\n')
+    .filter((line) => !/^(主标题|产地与规格|价格|卖点|角标标签).*：\s*$/.test(line.trim()))
+    .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
@@ -350,34 +428,39 @@ function normalizeStyle(id, allowed) {
   return list.includes(id) ? id : 'hand-white';
 }
 
-function normalizeBrief(raw, { product, demand, mode, sloganHint = '', texts = {}, wantPoster = false, allowedTemplates, allowedStyles }) {
+function normalizeBrief(raw, { product, demand, mode, sloganHint = '', texts = {}, recognition = {}, wantPoster = false, allowedTemplates, allowedStyles }) {
   const style = styleOf(demand);
   const scene = sceneOf(style, demand);
   const explicit = mode === 'in_image' || mode === 'overlay';
+  // 这一单的真实商品信息：示例档案不会被当成事实
+  const facts = effectiveProduct(product, texts, demand, recognition);
 
   let textMode = explicit ? mode : raw?.textMode === 'in_image' ? 'in_image' : 'overlay';
   // 只有功效/医疗类词仍然强制只出背景；价格、规格、认证现在允许进像素
   if (hasForceOverlayWord(demand)) textMode = 'overlay';
 
   const hint = clean(sloganHint, 12).replace(/[「」“”"']/g, '');
-  let slogan = hint || clean(raw?.slogan, 24) || pickSlogan(product, demand, textMode);
+  let slogan = hint || clean(raw?.slogan, 24) || pickSlogan(facts, demand, textMode);
+  // 商品信息全空：图上文字改用中性宣传语库（不走模型自由发挥）
+  if (needsNeutralSlogan(facts, hint, demand)) slogan = pickNeutralSlogan();
   let imageTexts = [];
   if (textMode === 'in_image') {
     if (slogan && !isImageText(slogan)) {
       const replaced = compliant(slogan, '');
-      slogan = replaced && isImageText(replaced) ? replaced : pickSlogan(product, demand, 'in_image');
+      slogan = replaced && isImageText(replaced) ? replaced : pickSlogan(facts, demand, 'in_image');
     }
     // 宣传语 + 用户填的商品名/产地/价格，都可以进像素
     imageTexts = pickImageTexts({ slogan, texts });
     if (!imageTexts.length) {
       textMode = 'overlay';
-      slogan = pickSlogan(product, demand, 'overlay');
+      slogan = pickSlogan(facts, demand, 'overlay');
     }
   }
-  if (textMode === 'overlay' && !slogan) slogan = product.badge || '当季鲜果';
+  if (textMode === 'overlay' && !slogan) slogan = facts.badge || '';
 
   const complianceNotes = [];
-  const copy = applyUserCopy(normalizeCopy(raw?.copy, effectiveProduct(product, texts, demand), style), texts, complianceNotes);
+  const copy = applyUserCopy(normalizeCopy(raw?.copy, facts, style), texts, complianceNotes);
+  enforceFacts(copy, facts);
   let imagePrompt = clean(raw?.imagePrompt, 900);
   const fidelityOk = /图中的|保持商品|保持.*不变/.test(imagePrompt);
   if (!imagePrompt) {
@@ -414,10 +497,10 @@ function normalizeBrief(raw, { product, demand, mode, sloganHint = '', texts = {
   let posterNegativePrompt = '';
   if (wantPoster) {
     posterLayout = pickPosterLayout(demand);
-    const slots = pickPosterSlots({ copy, texts, rawTitle: effectiveProduct(product, texts, demand).title });
+    const slots = pickPosterSlots({ copy, texts, rawTitle: facts.title });
     slots.layout = posterLayout;
     posterTexts = slots.list;
-    posterPrompt = buildPosterPrompt({ product: effectiveProduct(product, texts, demand), scene, demand, slots });
+    posterPrompt = buildPosterPrompt({ product: facts, scene, demand, slots });
     posterNegativePrompt = posterNegativePromptText();
   }
 
@@ -454,45 +537,32 @@ function normalizeBrief(raw, { product, demand, mode, sloganHint = '', texts = {
   return brief;
 }
 
-function buildFallbackBrief({ product, demand, mode, sloganHint = '', texts = {}, wantPoster = false, allowedTemplates, allowedStyles }) {
+function buildFallbackBrief({ product, demand, mode, sloganHint = '', texts = {}, recognition = {}, wantPoster = false, allowedTemplates, allowedStyles }) {
   const style = styleOf(demand);
   const scene = sceneOf(style, demand);
   const explicit = mode === 'in_image' || mode === 'overlay';
+  const facts = effectiveProduct(product, texts, demand, recognition);
   let textMode = explicit ? mode : 'overlay';
   if (hasForceOverlayWord(demand)) textMode = 'overlay';
   const hint = clean(sloganHint, 12).replace(/[「」“”"']/g, '');
-  let slogan = hint || pickSlogan(product, demand, textMode);
+  let slogan = hint || pickSlogan(facts, demand, textMode);
+  if (needsNeutralSlogan(facts, hint, demand)) slogan = pickNeutralSlogan();
   let imageTexts = [];
   if (textMode === 'in_image') {
     imageTexts = pickImageTexts({ slogan, texts });
     if (!imageTexts.length) {
       textMode = 'overlay';
-      slogan = pickSlogan(product, demand, 'overlay');
+      slogan = pickSlogan(facts, demand, 'overlay');
     }
   }
-  // 用户卖的不是档案里那一样时，卖点/角标/副标题不能沿用档案（否则苹果的「冰糖心」会跑到西瓜图上）
-  const profileForCopy = sameAsProfile(product, texts, demand)
-    ? product
-    : {
-        ...product,
-        title: '',
-        subtitle: '',
-        points: ['当季新鲜采摘', '产地直发', '坏果包赔'],
-        badge: '当季鲜果',
-        price: '',
-      };
+  if (textMode === 'overlay' && !slogan) slogan = facts.badge || '';
   const fallbackNotes = [];
-  const fallbackCopyOut = applyUserCopy(
-    normalizeCopy(null, effectiveProduct(profileForCopy, texts, demand), style),
-    texts,
-    fallbackNotes,
+  // 兜底文案只用"这一单已知的事实"：认不出商品时 title/points/badge 全空，
+  // 不再拿档案的水果卖点凑，也不再硬造「当季鲜果」。
+  const fallbackCopyOut = enforceFacts(
+    applyUserCopy(normalizeCopy(null, facts, style), texts, fallbackNotes),
+    facts,
   );
-  // 兜底文案里的卖点是按"水果通用"写的，卖别的品类时要换成更中性的说法
-  if (profileForCopy !== product) {
-    fallbackCopyOut.points = ['当季新鲜采摘', '产地直发', '坏果包赔'];
-    fallbackCopyOut.badge = '当季鲜果';
-    fallbackCopyOut.subtitle = '';
-  }
   // 兜底路径同样走「版式 + 文字角色」拼装（默认底部，需求写了左右就照办）
   let posterPromptOut = '';
   let posterTextsOut = [];
@@ -500,10 +570,10 @@ function buildFallbackBrief({ product, demand, mode, sloganHint = '', texts = {}
   let posterNeg = '';
   if (wantPoster) {
     posterLayoutOut = pickPosterLayout(demand);
-    const slots = pickPosterSlots({ copy: fallbackCopyOut, texts, rawTitle: effectiveProduct(product, texts, demand).title });
+    const slots = pickPosterSlots({ copy: fallbackCopyOut, texts, rawTitle: facts.title });
     slots.layout = posterLayoutOut;
     posterTextsOut = slots.list;
-    posterPromptOut = buildPosterPrompt({ product: effectiveProduct(product, texts, demand), scene, demand, slots });
+    posterPromptOut = buildPosterPrompt({ product: facts, scene, demand, slots });
     posterNeg = posterNegativePromptText();
   }
   const brief = {
@@ -517,7 +587,7 @@ function buildFallbackBrief({ product, demand, mode, sloganHint = '', texts = {}
     posterLayout: posterLayoutOut,
     posterNegativePrompt: posterNeg,
     textStyle: textMode === 'in_image' ? 'hand-white' : 'tag-accent',
-    imagePrompt: buildImagePrompt({ product, scene, textMode, slogan, demand, imageTexts }),
+    imagePrompt: buildImagePrompt({ product: facts, scene, textMode, slogan, demand, imageTexts }),
     negativePrompt: textMode === 'in_image' ? SPEC.prompt.negative.inImage : SPEC.prompt.negative.overlay,
     copy: fallbackCopyOut,
     complianceNotes: fallbackNotes,
@@ -532,14 +602,72 @@ function buildFallbackBrief({ product, demand, mode, sloganHint = '', texts = {}
   return brief;
 }
 
-export async function runBrief({ product, demand = '', mode = 'auto', source = null, sloganHint = '', texts = {}, wantPoster = false, allowedTemplates = [], allowedStyles = [] }) {
+export async function runBrief({ product, demand = '', mode = 'auto', source = null, sloganHint = '', texts = {}, recognition = {}, wantPoster = false, allowedTemplates = [], allowedStyles = [] }) {
   const t0 = Date.now();
   const trace = [];
   const styles = allowedStyles.length ? allowedStyles : listTextStyles().map((s) => s.id);
   const templates = allowedTemplates.length ? allowedTemplates : DEFAULT_TEMPLATES;
   SPEC = loadBriefSpec(); // 每次请求重读提示词，改完不用重启
 
+  // 1) 需求为空：从推荐组合里随机取一组，风格跟着这组走
+  let demandText = clean(demand, 800);
+  let demandSource = demandText ? 'user' : 'empty';
+  let comboName = '';
+  if (!demandText) {
+    const allCombos = loadCombos(loadChipLib().chips);
+    // 不知道这单是什么农产品时，只从全品类通用的组合里抽：
+    // 否则可能给大米抽到「切开爆汁」这种水果专用方案
+    const generic = allCombos.filter((c) => (Array.isArray(c.cats) ? c.cats : ['*']).includes('*'));
+    const combos = generic.length ? generic : allCombos;
+    if (combos.length) {
+      const pool = combos.length > 1 && lastComboText ? combos.filter((c) => c.text !== lastComboText) : combos;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      demandText = pick.text;
+      comboName = pick.name;
+      demandSource = 'combo';
+      lastComboText = pick.text;
+      // 组合自带模式（如促销海报 in_image）时，仅在用户选了 auto 的情况下沿用
+      if (mode === 'auto' && pick.mode) mode = pick.mode;
+    }
+  }
+  demand = demandText;
+
+  // 2) 商品信息全空（名/产地/价格/宣传语都没有）：图上文字改用中性宣传语库。
+  //    先定下来再交给模型，避免模型自己写一句、库里又抽一句，画面出现两套字。
+  const factsBase = effectiveProduct(product, texts, demand, recognition);
+  const neutralSlogan = needsNeutralSlogan(factsBase, sloganHint, demand) ? pickNeutralSlogan() : '';
+  const runSloganHint = clean(sloganHint, 12) || neutralSlogan;
+
+  const attachRunMeta = (brief) => Object.assign(brief, {
+    demandUsed: demand,
+    demandSource,
+    comboName,
+    neutralSlogan: Boolean(neutralSlogan && brief.slogan === neutralSlogan),
+  });
+
   try {
+    // 只把"这一单已知的商品信息"给模型。示例档案一个字段都不给——给了它就会照着苹果写。
+    const facts = effectiveProduct(product, texts, demand, recognition);
+    const known = {
+      title: facts.title,
+      originLabel: facts.originLabel,
+      price: facts.price,
+      spec: facts.spec,
+      category: facts.categoryLabel,
+    };
+    const knownPairs = Object.entries(known).filter(([, v]) => v);
+    const factLines = knownPairs.length
+      ? [`这一单已知商品信息（以此为准）：${JSON.stringify(Object.fromEntries(knownPairs))}`]
+      : ['这一单没有提供商品名/产地/价格：不要假设任何具体商品，也不要编造。'];
+    if (!facts.title) {
+      factLines.push('商品名未提供：imagePrompt 一律用「图中的商品」指代，不要写任何具体商品名或品种；copy 的 title/subtitle/points/badge/originLabel/price 全部返回空字符串。');
+    }
+    if (!facts.originLabel) factLines.push('产地未提供：copy.originLabel 必须返回空字符串，不要猜。');
+    if (!facts.price) factLines.push('价格未提供：copy.price 必须返回空字符串，不要编。');
+    if (neutralSlogan) {
+      factLines.push(`本次图上文字只用这一句中性宣传语：「${neutralSlogan}」。不要再写其他文字，也不要补商品名/产地/价格。`);
+    }
+
     const raw = await chatJson({
       temperature: 0.4,
       maxTokens: 3200,
@@ -551,11 +679,11 @@ export async function runBrief({ product, demand = '', mode = 'auto', source = n
         {
           role: 'user',
           content: [
-            `本机示例档案（可能和这一单不一致，仅在没有用户信息时兜底）：${JSON.stringify(product)}`,
+            ...factLines,
             `用户需求：${demand || '无，帮我看图出方案'}`,
-            `用户指定的宣传语：${sloganHint || '未指定，你可以从卖点里提炼'}`,
+            `用户指定的宣传语：${runSloganHint || '未指定'}`,
             `用户填的图上文字（选填，允许进像素）：${JSON.stringify(texts || {})}`,
-            '优先级硬规则：用户填写的商品名/产地/价格 > 需求里提到的品类 > 示例档案。凡是用户给了的信息，一律按用户的写，**不要**因为和示例档案不一致而反问、也不要放进 clarify。',
+            '优先级硬规则：用户填写的商品名/产地/价格 > 照片识别结果 > 需求里提到的品类。没有来源的信息一律留空，不要用常识或示例补。',
             `用户选择的模式：${mode}（auto=自动判断，in_image=文字写进画面、进像素，overlay=只出背景、文字交给模板）`,
             `可选文字样式 id：${styles.join('、')}`,
             `可选浮层模板 id：${templates.join('、')}`,
@@ -566,7 +694,7 @@ export async function runBrief({ product, demand = '', mode = 'auto', source = n
         },
       ],
     });
-    const brief = normalizeBrief(raw, { product, demand, mode, sloganHint, texts, wantPoster, allowedTemplates: templates, allowedStyles: styles });
+    const brief = attachRunMeta(normalizeBrief(raw, { product, demand, mode, sloganHint: runSloganHint, texts, recognition, wantPoster, allowedTemplates: templates, allowedStyles: styles }));
     trace.push('L0 文案模型生成设计简报');
     return {
       brief,
@@ -578,7 +706,7 @@ export async function runBrief({ product, demand = '', mode = 'auto', source = n
     };
   } catch (err) {
     trace.push(`L0 失败：${String(err?.message || err).slice(0, 160)}`);
-    const brief = buildFallbackBrief({ product, demand, mode, sloganHint, texts, wantPoster, allowedTemplates: templates, allowedStyles: styles });
+    const brief = attachRunMeta(buildFallbackBrief({ product, demand, mode, sloganHint: runSloganHint, texts, recognition, wantPoster, allowedTemplates: templates, allowedStyles: styles }));
     trace.push('L3 规则兜底');
     return {
       brief,

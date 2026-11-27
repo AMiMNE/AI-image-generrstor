@@ -12,8 +12,6 @@ git clone https://github.com/AMiMNE/AI-image-generrstor.git
 cd AI-image-generrstor
 npm install
 npm start
-npm install
-npm start
 # http://127.0.0.1:8790
 ```
 

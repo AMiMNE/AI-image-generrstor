@@ -31,6 +31,9 @@ const state = {
   size: '1:1',
   autoSizes: ['1:1'],
   chipOffset: 0,
+  chipCat: 'auto',
+  chipGroup: 'all',
+  chipPin: null,
   styleId: 'hand-white',
   selLayerId: '',
   draft: {
@@ -126,7 +129,11 @@ function renderProvider() {
     lines.push('配好 IMAGEGEN_BASE_URL / IMAGEGEN_API_KEY / IMAGEGEN_MODEL 后，刷新页面自动切到真实模型。');
   } else {
     lines.push(`生图：<b>${esc(p.label || p.id)}</b> · ${esc(p.model || '—')}`);
-    lines.push(`接口：${esc(p.baseHost || '—')} · ${esc(p.apiMode || 'auto')} · 日限额 ${p.maxPerDay || 40} 张`);
+    lines.push(
+      `接口：${esc(p.baseHost || '—')} · ${esc(p.apiMode || 'auto')} · 今日已用 ${
+        state.config?.limits?.usedToday ?? 0
+      } / ${p.maxPerDay || 40} 张`,
+    );
   }
   lines.push(`文案模型：${textModel.configured ? `<b>${esc(textModel.name || '已配置')}</b>` : '未配置（自动走规则兜底）'}`);
   const vision = state.config?.vision || {};
@@ -136,22 +143,43 @@ function renderProvider() {
 
 // ---- 页面提示文案（assets/prompts/ui.json，改完刷新即可）----
 const PH_FALLBACK = {
-  demand: '例如：西瓜，放到餐厅桌上，高端一点，把「现摘现发」写上',
-  slogan: '现摘现发',
+  demand: '例如：放到厨房台面上，暖光，把「产地直发」写上',
+  slogan: '如：产地直发',
   title: '如：{title}',
+  titleEmpty: '商品名（可不填）',
   origin: '如：{origin}',
+  originEmpty: '产地（可不填）',
   price: '如：{price}',
+  priceEmpty: '价格（可不填）',
   posterTitle: '如：{title}',
+  posterTitleEmpty: '商品名（可不填）',
   posterOrigin: '如：{origin}',
+  posterOriginEmpty: '产地（可不填）',
   posterSpec: '如：{spec}',
+  posterSpecEmpty: '规格（可不填）',
   posterPrice: '如：{price}',
+  posterPriceEmpty: '价格（可不填）',
   posterPoints: '如：{points}',
-  decorText: '例如：现摘现发',
+  posterPointsEmpty: '每行一条卖点（可不填）',
+  decorText: '例如：产地直发',
 };
 
 function ph(key, vars = {}) {
   const tpl = state.config?.ui?.placeholders?.[key] ?? PH_FALLBACK[key] ?? '';
   return String(tpl).replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ''));
+}
+
+// 灰字只写"这一单的真实值"：用户填的、照片识别出来的。
+// 示例档案（苹果）不参与，否则不填商品名时，灰字会把人带偏。
+function factValue(key) {
+  const rec = state.recognition?.source === 'vision' ? state.recognition : {};
+  const brief = state.brief?.copy || {};
+  return String(rec[key] || brief[key] || '').trim();
+}
+
+function factPlaceholder(kind, uiKey, varName = kind) {
+  const value = factValue(kind);
+  return value ? ph(uiKey, { [varName]: value }) : ph(`${uiKey}Empty`);
 }
 
 // 动态文案（随状态变化的那种）也从 ui.json 取，取不到用代码里的兜底
@@ -181,8 +209,10 @@ const prog = {
 
 function progressCfg(mode) {
   const cfg = state.config?.ui?.progress?.[mode] || {};
+  const fallbackTitle =
+    mode === 'upload' ? '正在处理这张照片' : mode === 'brief' ? '正在看图，想怎么摆' : '正在画图，请稍等';
   return {
-    title: cfg.title || (mode === 'brief' ? '正在看图，想怎么摆' : '正在画图，请稍等'),
+    title: cfg.title || fallbackTitle,
     expectedMs: Number(cfg.expectedMs) || 6000,
     expectedMsPerImage: Number(cfg.expectedMsPerImage) || 25000,
     steps: Array.isArray(cfg.steps) && cfg.steps.length ? cfg.steps : ['准备中', '快好了'],
@@ -216,14 +246,20 @@ function progressReset() {
 }
 
 // 把当前进度用缓动补到 100%（完成时用，别让进度条"啪"一下消失）
+// 补满期间保持原来的步骤文案，补到 100% 才切「完成」那句——不然会出现"文案说好了、进度才 7%"的怪感
 function progressTo100(onDone) {
   const cfg = progressCfg(prog.mode);
   const bar = $('#progress-bar');
   if (bar) bar.style.transition = 'none'; // 逐帧自己算，避免和 CSS 过渡打架
+  const stepEl = $('#progress-step');
+  const keepStep = stepEl ? stepEl.textContent : '';
+  const settle = () => {
+    progressPaint(100, cfg.done, cfg.hint); // 补满了，这才宣布完成
+    if (onDone) onDone();
+  };
   const from = Math.min(100, prog.pct || 0);
   if (from >= 99.5) {
-    progressPaint(100, cfg.done, cfg.hint);
-    if (onDone) onDone();
+    settle();
     return;
   }
   // 剩余越多走得越久，但整体控制在 500–900ms，够看出"补满了"
@@ -234,12 +270,12 @@ function progressTo100(onDone) {
     if (seq !== prog.seq) return;
     const k = Math.min(1, (performance.now() - t0) / duration);
     const eased = 1 - (1 - k) ** 2.2; // easeOutQuad 再陡一点
-    progressPaint(from + (100 - from) * eased, cfg.done, cfg.hint);
+    progressPaint(from + (100 - from) * eased, keepStep, cfg.hint);
     if (k < 1) {
       prog.raf = requestAnimationFrame(step);
       return;
     }
-    if (onDone) onDone();
+    settle();
   };
   prog.raf = requestAnimationFrame(step);
 }
@@ -254,7 +290,7 @@ function progressTick() {
   progressPaint(pct, steps[idx], slow && cfg.slowHint ? cfg.slowHint : cfg.hint);
 }
 
-function startProgress(mode = 'brief', { total = 1 } = {}) {
+function startProgress(mode = 'brief', { total = 1, immediate = false } = {}) {
   const cfg = progressCfg(mode);
   prog.seq += 1;
   const seq = prog.seq;
@@ -278,14 +314,19 @@ function startProgress(mode = 'brief', { total = 1 } = {}) {
   if (bar) bar.style.transition = ''; // 恢复 CSS 过渡（正常阶段用）
   if (title) title.textContent = cfg.title;
   progressPaint(0, cfg.steps[0], cfg.hint);
-  // 300ms 内返回就别闪一下（缓存命中、参数错误这类很快）
-  prog.showTimer = setTimeout(() => {
+  // 300ms 内返回就别闪一下（缓存命中、参数错误这类很快）；immediate 的步骤不等
+  const showNow = () => {
     if (seq !== prog.seq) return;
     prog.shown = true;
     if (modal) modal.hidden = false;
     prog.timer = setInterval(progressTick, 120);
     progressTick();
-  }, 300);
+  };
+  if (immediate) {
+    showNow();
+    return;
+  }
+  prog.showTimer = setTimeout(showNow, 300);
 }
 
 // 收尾：先把进度缓动补到 100% → 停一下让人看到 → 淡出 → 再真正隐藏
@@ -350,7 +391,7 @@ function currentPosterCopy() {
 }
 
 function posterPlaceholders() {
-  const rec = state.recognition || {};
+  const rec = state.recognition?.source === 'vision' ? state.recognition : {};
   const brief = state.brief?.copy || {};
   return {
     '#p-name': rec.name || brief.title || '',
@@ -381,11 +422,12 @@ function renderPosterFields(fill = false) {
     if (fill) el.value = value ?? '';
     el.placeholder = hintText || '';
   };
-  set('#p-name', c.title, ph('posterTitle', { title: sugg['#p-name'] }));
-  set('#p-origin', c.originLabel, ph('posterOrigin', { origin: sugg['#p-origin'] }));
-  set('#p-spec', c.spec, ph('posterSpec', { spec: sugg['#p-spec'] }));
-  set('#p-price', c.price, ph('posterPrice', { price: sugg['#p-price'] }));
-  set('#p-points', (c.points || []).join('\n'), ph('posterPoints', { points: sugg['#p-points'] }));
+  const hint = (uiKey, kind, value) => (value ? ph(uiKey, { [kind]: value }) : ph(`${uiKey}Empty`));
+  set('#p-name', c.title, hint('posterTitle', 'title', sugg['#p-name']));
+  set('#p-origin', c.originLabel, hint('posterOrigin', 'origin', sugg['#p-origin']));
+  set('#p-spec', c.spec, hint('posterSpec', 'spec', sugg['#p-spec']));
+  set('#p-price', c.price, hint('posterPrice', 'price', sugg['#p-price']));
+  set('#p-points', (c.points || []).join('\n'), hint('posterPoints', 'points', sugg['#p-points']));
 }
 
 function updatePosterUI() {
@@ -412,15 +454,17 @@ function updatePosterUI() {
 
 function mergePosterCopy(rec) {
   const base = state.brief?.copy || state.draft.copy || {};
-  const points = (Array.isArray(rec.sellingPoints) && rec.sellingPoints.length ? rec.sellingPoints : base.points) || state.product?.points || [];
+  // 只用视觉识别结果和这次简报的文案；示例档案的兜底识别（source=profile）不算
+  const r = rec && rec.source !== 'profile' ? rec : {};
+  const points = (Array.isArray(r.sellingPoints) && r.sellingPoints.length ? r.sellingPoints : base.points) || [];
   state.posterCopy = {
-    title: rec.name || base.title || state.product?.title || '',
-    subtitle: base.subtitle || state.product?.subtitle || '',
-    originLabel: rec.origin || base.originLabel || state.product?.originLabel || '',
-    spec: rec.spec || base.spec || state.product?.spec || '',
-    price: rec.price || base.price || state.product?.price || '',
+    title: r.name || base.title || '',
+    subtitle: base.subtitle || '',
+    originLabel: r.origin || base.originLabel || '',
+    spec: r.spec || base.spec || '',
+    price: r.price || base.price || '',
     points: points.slice(0, 3),
-    badge: base.badge || state.product?.badge || '',
+    badge: base.badge || '',
   };
 }
 
@@ -440,7 +484,18 @@ async function recognizeProduct({ fill = true } = {}) {
     });
     const rec = json.data.recognition;
     state.recognition = rec;
+    // 识别出品类后，自动模式下的快捷词跟着换到对应农产品
+    if ((state.chipCat || 'auto') === 'auto') {
+      lastAutoChipCat = autoChipCat();
+      state.chipOffset = 0;
+      state.chipPin = null;
+      renderChips();
+    }
     if (fill) mergePosterCopy(rec);
+    // 灰字跟着换成识别到的真实值（档案兜底不算）
+    $('#f-title').placeholder = factPlaceholder('title', 'title');
+    $('#f-origin').placeholder = factPlaceholder('originLabel', 'origin', 'origin');
+    $('#f-price').placeholder = factPlaceholder('price', 'price');
     renderPosterFields(fill);
     const sourceLabel = rec.source === 'vision'
       ? uiText('source.vision', '视觉模型识别 · 置信度 {conf}%', { conf: Math.round((rec.confidence || 0) * 100) })
@@ -498,36 +553,138 @@ function schedulePosterPreview() {
 }
 
 // 快捷词来自 assets/prompts/chips.json（服务端每次请求重读，改完刷新即可）
+// v2 词库带品类（categories）与分组（groups）：先按品类筛，再按方向筛，最后按 weight 排
 const FALLBACK_CHIPS = [
-  { label: '餐厅', append: '餐厅', mode: 'overlay' },
-  { label: '木桌', append: '木桌', mode: null },
-  { label: '纯色棚拍', append: '纯色棚拍', mode: 'overlay' },
-  { label: '高端', append: '高端', mode: null },
-  { label: '新鲜', append: '新鲜', mode: null },
-  { label: '礼盒', append: '礼盒', mode: null },
-  { label: '海报感', append: '海报感', mode: null },
-  { label: '写上宣传语', append: '写上宣传语', mode: 'in_image' },
+  { label: '餐厅', append: '餐厅', group: 'scene', cats: ['*'], mode: 'overlay', weight: 4 },
+  { label: '木桌', append: '木桌', group: 'prop', cats: ['*'], mode: null, weight: 4 },
+  { label: '纯色棚拍', append: '纯色棚拍', group: 'scene', cats: ['*'], mode: 'overlay', weight: 4 },
+  { label: '高端', append: '高端', group: 'style', cats: ['*'], mode: null, weight: 4 },
+  { label: '新鲜', append: '新鲜', group: 'angle', cats: ['*'], mode: null, weight: 3 },
+  { label: '礼盒', append: '礼盒', group: 'format', cats: ['*'], mode: null, weight: 3 },
+  { label: '海报感', append: '海报感', group: 'style', cats: ['*'], mode: null, weight: 3 },
+  { label: '写上宣传语', append: '写上宣传语', group: 'copy', cats: ['*'], mode: 'in_image', weight: 4 },
 ];
+const FALLBACK_CHIP_CATS = [{ id: 'other', label: '其他农品', keywords: [] }];
+const FALLBACK_CHIP_GROUPS = [{ id: 'misc', label: '常用', order: 1 }];
 
 function chipList() {
   const list = state.config?.chips;
   return Array.isArray(list) && list.length ? list : FALLBACK_CHIPS;
 }
 
-// 一次只显示 6 个，点「换一批」往后轮换（按顺序滚动，一轮内不重复）
-const CHIPS_PER_BATCH = 6;
+function chipCats() {
+  const list = state.config?.chipCategories;
+  return Array.isArray(list) && list.length ? list : FALLBACK_CHIP_CATS;
+}
 
-function chipBatch() {
-  const all = chipList();
-  if (all.length <= CHIPS_PER_BATCH) return all;
-  const start = state.chipOffset % all.length;
+function chipGroups() {
+  const list = state.config?.chipGroups;
+  return Array.isArray(list) && list.length ? list : FALLBACK_CHIP_GROUPS;
+}
+
+// 与服务端 detectCategory 同一套规则：命中关键词长度平方和最高的品类胜出，
+// 长词优先（「山茶油」不是茶叶），且至少有一个两字词命中（score ≥ 4），
+// 避免「干净」的「干」、「橙色」的「橙」把品类带偏。
+function detectChipCat(text) {
+  const s = String(text || '').toLowerCase().replace(/\s+/g, '');
+  if (!s) return '';
+  let best = '';
+  let bestScore = 0;
+  for (const cat of chipCats()) {
+    let score = 0;
+    for (const kw of cat.keywords || []) {
+      const k = String(kw).toLowerCase();
+      if (k && s.includes(k)) score += k.length * k.length;
+    }
+    if (score >= 4 && score > bestScore) {
+      best = cat.id;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+// 优先级：识别结果 > 商品名 > 需求框。示例档案只是兜底，不参与品类判断，
+// 否则默认的「水果 · 苹果」会把用户刚打的「五常大米」压掉。
+function autoChipCat() {
+  const candidates = [
+    state.recognition?.category,
+    state.recognition?.name,
+    $('#f-title')?.value,
+    $('#demand')?.value,
+  ];
+  for (const c of candidates) {
+    const id = detectChipCat(c);
+    if (id && id !== 'other') return id;
+  }
+  return '';
+}
+
+function activeChipCat() {
+  const chosen = state.chipCat || 'auto';
+  return chosen === 'auto' ? autoChipCat() : chosen;
+}
+
+function chipPool() {
+  const cat = activeChipCat();
+  const group = state.chipGroup || 'all';
+  const list = chipList().filter((c) => {
+    if (group !== 'all' && c.group !== group) return false;
+    const cats = Array.isArray(c.cats) && c.cats.length ? c.cats : ['*'];
+    // 没识别出品类时只出通用词（避免「大米」还没说就先推「一口爆汁」）；
+    // 想看某品类的专属词，在「品类」下拉里手动选一个即可。
+    if (!cat) return cats.includes('*');
+    return cats.includes('*') || cats.includes(cat);
+  });
+  // 刚套用过推荐组合：把组合里的标签提到最前，保证一屏就能看全并高亮
+  const pinned = state.chipPin instanceof Set ? state.chipPin : null;
+  if (!pinned || !pinned.size) return list;
+  return [...list.filter((c) => pinned.has(c.label)), ...list.filter((c) => !pinned.has(c.label))];
+}
+
+function chipBatch(pool = chipPool()) {
+  if (pool.length <= CHIPS_PER_BATCH) return pool;
+  const start = state.chipOffset % pool.length;
   const out = [];
-  for (let i = 0; i < CHIPS_PER_BATCH; i += 1) out.push(all[(start + i) % all.length]);
+  for (let i = 0; i < CHIPS_PER_BATCH; i += 1) out.push(pool[(start + i) % pool.length]);
   return out;
 }
 
+function initChipFilters() {
+  const catSel = $('#chip-cat');
+  const grpSel = $('#chip-group');
+  if (!catSel || !grpSel) return;
+
+  catSel.innerHTML = '';
+  catSel.appendChild(new Option(uiText('chips.catAuto', '自动'), 'auto'));
+  for (const c of chipCats()) catSel.appendChild(new Option(c.label, c.id));
+  catSel.value = state.chipCat;
+
+  grpSel.innerHTML = '';
+  grpSel.appendChild(new Option(uiText('chips.groupAll', '全部'), 'all'));
+  for (const g of chipGroups()) grpSel.appendChild(new Option(g.label, g.id));
+  grpSel.value = state.chipGroup;
+
+  catSel.addEventListener('change', () => {
+    state.chipCat = catSel.value || 'auto';
+    state.chipOffset = 0;
+    state.chipPin = null;
+    comboIndex = -1;
+    renderChips();
+  });
+  grpSel.addEventListener('change', () => {
+    state.chipGroup = grpSel.value || 'all';
+    state.chipOffset = 0;
+    state.chipPin = null;
+    renderChips();
+  });
+}
+
+// 一次只显示 6 个，点「换一批」在当前筛选结果里往后轮换
+const CHIPS_PER_BATCH = 6;
+
 function nextChips() {
-  const total = chipList().length;
+  const total = chipPool().length;
   if (total <= CHIPS_PER_BATCH) return;
   state.chipOffset = (state.chipOffset + CHIPS_PER_BATCH) % total;
   renderChips();
@@ -536,8 +693,15 @@ function nextChips() {
 function renderChips() {
   const box = $('#chips');
   if (!box) return;
+
+  const catSel = $('#chip-cat');
+  const grpSel = $('#chip-group');
+  if (catSel) catSel.value = state.chipCat;
+  if (grpSel) grpSel.value = state.chipGroup;
+
+  const pool = chipPool();
   box.innerHTML = '';
-  for (const chip of chipBatch()) {
+  for (const chip of chipBatch(pool)) {
     const text = String(chip.append || chip.label || '').trim();
     if (!text) continue;
     const b = document.createElement('button');
@@ -556,9 +720,46 @@ function renderChips() {
     };
     box.appendChild(b);
   }
+  if (!pool.length) {
+    const tip = document.createElement('span');
+    tip.className = 'chip-empty';
+    tip.textContent = uiText('chips.empty', '这个方向下暂时没有词，换个方向试试');
+    box.appendChild(tip);
+  }
+
+  // 自动品类的当前判断结果直接写在选项上，用户知道系统认成了什么
+  if (catSel && catSel.options.length) {
+    const autoCat = autoChipCat();
+    const label = chipCats().find((c) => c.id === autoCat)?.label;
+    catSel.options[0].textContent = label
+      ? uiText('chips.catAutoNamed', '自动 · {name}', { name: label })
+      : uiText('chips.catAuto', '自动');
+  }
+  // 品类/方向看上面的下拉就够了，这里只报当前筛选出多少词
+  const sum = $('#chip-summary');
+  if (sum) sum.textContent = uiText('chips.summary', '{count} 个可选', { count: pool.length });
   const more = $('#btn-more-chips');
-  if (more) more.hidden = chipList().length <= CHIPS_PER_BATCH;
+  if (more) more.hidden = pool.length <= CHIPS_PER_BATCH;
 }
+
+// 用户边打需求边改品类时，自动模式下的词库跟着换（只在品类真的变了才重绘）
+let autoChipTimer = null;
+let lastAutoChipCat = '';
+
+function scheduleAutoChipRefresh() {
+  if ((state.chipCat || 'auto') !== 'auto') return;
+  clearTimeout(autoChipTimer);
+  autoChipTimer = setTimeout(() => {
+    const cat = autoChipCat();
+    if (cat === lastAutoChipCat) return;
+    lastAutoChipCat = cat;
+    state.chipOffset = 0;
+    state.chipPin = null;
+    comboIndex = -1;
+    renderChips();
+  }, 320);
+}
+
 
 // ---- 推荐组合：从标签库里挑好的一组，一键填进需求框 ----
 let comboIndex = -1;
@@ -568,20 +769,35 @@ function combos() {
   return Array.isArray(list) ? list.filter((c) => c && c.text) : [];
 }
 
+// 当前品类专属的组合排前面，全品类通用的组合补位（避免点了发现跟这单货没关系）
+function comboPool() {
+  const list = combos();
+  const cat = activeChipCat();
+  if (!cat) return list;
+  const exact = [];
+  const generic = [];
+  for (const c of list) {
+    const cats = Array.isArray(c.cats) && c.cats.length ? c.cats : ['*'];
+    if (cats.includes(cat)) exact.push(c);
+    else if (cats.includes('*')) generic.push(c);
+  }
+  const out = [...exact, ...generic];
+  return out.length ? out : list;
+}
+
 function applyCombo(combo) {
   const input = $('#demand');
   if (!input || !combo || !combo.text) return;
   input.value = combo.text;
   state.demand = combo.text;
   if (combo.mode) setMode(combo.mode);
-  // 让这一屏的快捷词尽量对上组合：从组合第一个标签所在的批次开始显示
-  const all = chipList();
-  const firstLabel = (combo.labels || [])[0];
-  const idx = all.findIndex((c) => (c.label || '') === firstLabel);
-  if (idx >= 0) {
-    state.chipOffset = idx;
-    renderChips();
-  }
+  // 组合限定了品类就把词库切过去，方向回到「全部」，让这一屏的标签尽量对上组合
+  const cats = Array.isArray(combo.cats) ? combo.cats : [];
+  if (cats.length && !cats.includes('*')) state.chipCat = cats[0];
+  state.chipGroup = 'all';
+  state.chipOffset = 0;
+  state.chipPin = new Set(combo.labels || []);
+  renderChips();
   const labels = new Set(combo.labels || []);
   document.querySelectorAll('#chips .chip').forEach((el) => {
     el.classList.toggle('on', labels.has(el.dataset.label || ''));
@@ -828,6 +1044,9 @@ async function upload(file) {
   if (!file) return;
   setBusy(true, '解析原图…');
   setStatus('解析中…');
+  // 和简报/出图用同一个假进度弹窗（照片处理也常常要等几秒：解码 + 抠图 + 质检）
+  startProgress('upload', { immediate: true });
+  let uploadOk = false;
   try {
     const res = await fetch('/api/ingest', {
       method: 'POST',
@@ -881,6 +1100,7 @@ async function upload(file) {
     renderSourceMeta();
     renderQC(j);
     setStatus('原图已处理');
+    uploadOk = true;
     toast(uiText('toast.uploadDone', '原图已处理，可以写需求了'));
     updateChecklist();
     scrollToStep('step-2');
@@ -888,6 +1108,7 @@ async function upload(file) {
     toast(err.message, 'error');
     setStatus('解析失败');
   } finally {
+    finishProgress(uploadOk);
     setBusy(false);
   }
 }
@@ -917,6 +1138,9 @@ async function runBrief() {
           originLabel: ($('#f-origin').value || '').trim(),
           price: ($('#f-price').value || '').trim(),
         },
+        // 照片识别结果（真实商品）一起带上：没填商品名时，让提示词按识别到的实物写，
+        // 而不是退回示例档案的苹果
+        recognition: state.recognition?.source === 'vision' ? state.recognition : null,
         // 勾了海报就一起让模型产出海报提示词（posterPrompt）
         poster: Boolean(state.posterEnabled),
       }),
@@ -941,9 +1165,9 @@ async function runBrief() {
       if (key === 'title' || key === 'originLabel' || key === 'price') state.draft.copy[key] = '';
     }
     state.draft.textMode = data.brief.textMode;
-    $('#f-title').placeholder = ph('title', { title: data.brief.copy.title || state.product.title || '' });
-    $('#f-origin').placeholder = ph('origin', { origin: data.brief.copy.originLabel || state.product.originLabel || '' });
-    $('#f-price').placeholder = ph('price', { price: data.brief.copy.price || '¥ 39.9' });
+    $('#f-title').placeholder = factPlaceholder('title', 'title');
+    $('#f-origin').placeholder = factPlaceholder('originLabel', 'origin', 'origin');
+    $('#f-price').placeholder = factPlaceholder('price', 'price');
     if (state.posterEnabled) {
       if (state.recognition && !state.posterCopy) mergePosterCopy(state.recognition);
       renderPosterFields();
@@ -957,6 +1181,18 @@ async function runBrief() {
     $('#brief-hint').textContent = uiText('hint.brief.done', '简报已生成（{mode}）。改模式后请重新生成。', {
       mode: data.degrade === 'L0' ? '模型判断' : '规则兜底',
     });
+    // 需求没写：服务端从推荐组合里随机取了一组，明确告诉用户这批图是按哪组出的
+    if (data.brief.demandSource === 'combo' && data.brief.comboName) {
+      $('#brief-hint').textContent += ` ${uiText('hint.brief.combo', '需求没写，已随机按「{combo}」这组出图。', { combo: data.brief.comboName })}`;
+    }
+    // 商品名/产地空着也能出图：明确告诉用户画面按实物+需求来，不会拿示例档案充数
+    if (!data.brief.copy?.title) {
+      $('#brief-hint').textContent += ` ${uiText('hint.brief.noFacts', '没填商品名/产地不影响出图：画面按你上传的实物和需求生成。')}`;
+      // 图上文字来自中性宣传语库时，把抽到的那一句亮出来，方便用户判断要不要换
+      if (data.brief.neutralSlogan && data.brief.slogan) {
+        $('#brief-hint').textContent += ` ${uiText('hint.brief.neutralSlogan', '图上文字用了一句通用宣传语「{slogan}」。', { slogan: data.brief.slogan })}`;
+      }
+    }
     // 用户填的字命中合规点（如「富硒」需要检测报告）：只提示，不改写用户内容
     const notes = Array.isArray(data.brief.complianceNotes) ? data.brief.complianceNotes : [];
     if (notes.length) {
@@ -1244,7 +1480,7 @@ function setupEvents() {
   // 推荐组合：一次点一组，再点换下一组（替代让用户自己挑标签）
   $('#btn-recombo')?.addEventListener('click', (ev) => {
     ev.preventDefault();
-    const list = combos();
+    const list = comboPool();
     if (!list.length) {
       toast(uiText('toast.recomboEmpty', '还没有配置推荐组合'), 'error');
       return;
@@ -1267,7 +1503,10 @@ function setupEvents() {
 
   $('#demand').addEventListener('input', (e) => {
     state.demand = e.target.value;
+    scheduleAutoChipRefresh();
   });
+  // 商品名也能决定品类（用户可能只填名字不写需求）
+  $('#f-title')?.addEventListener('input', scheduleAutoChipRefresh);
 
   $$('#modes .mode').forEach((b) => {
     b.addEventListener('click', () => setMode(b.dataset.mode));
@@ -1451,21 +1690,22 @@ async function boot() {
     state.product = json.data.product;
     state.templateId = json.data.templates?.[0]?.id || 'overlay-bottom-01';
     state.posterTemplateId = json.data.posterTemplates?.[0]?.id || 'poster-vertical-01';
-    // 图上文字只认用户填写：显式置空，不继承商品档案（清空 = 图上不显示）
+    // 图上文字只认用户填写：显式置空，不继承示例档案（清空 = 图上不显示）
     state.draft.copy = {
       title: '',
       originLabel: '',
       price: '',
-      subtitle: state.product.subtitle,
-      points: [...(state.product.points || [])],
-      badge: state.product.badge,
+      subtitle: '',
+      points: [],
+      badge: '',
     };
     $('#f-title').value = '';
     $('#f-origin').value = '';
     $('#f-price').value = '';
-    $('#f-title').placeholder = ph('title', { title: state.product.title || '' });
-    $('#f-origin').placeholder = ph('origin', { origin: state.product.originLabel || '' });
-    $('#f-price').placeholder = ph('price', { price: state.product.price || '' });
+    // 初始灰字也不拿示例档案的苹果充数；识别/简报之后才有真实值
+    $('#f-title').placeholder = factPlaceholder('title', 'title');
+    $('#f-origin').placeholder = factPlaceholder('originLabel', 'origin', 'origin');
+    $('#f-price').placeholder = factPlaceholder('price', 'price');
     $('#slogan').placeholder = ph('slogan');
     $('#demand').placeholder = ph('demand');
     $('#text-input').placeholder = ph('decorText');
@@ -1475,6 +1715,8 @@ async function boot() {
     state.draft.poster = { enabled: false, templateId: state.posterTemplateId, copy: null };
     syncTextFieldsLock();
     renderProvider();
+    initChipFilters();
+    lastAutoChipCat = autoChipCat();
     renderChips();
     renderModes();
     renderSizes();
