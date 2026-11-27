@@ -1,0 +1,17 @@
+{
+  "id": "overlay-clean-01",
+  "name": "无文案框 · 只显底图",
+  "family": "overlay",
+  "tags": ["AI", "底图", "无文字", "纯图"],
+  "canvas": { "w": 800, "h": 800 },
+  "theme": {
+    "bg": "#10201A",
+    "ink": "#FFFFFF",
+    "accent": "#E9A05C",
+    "muted": "#D8D2C4",
+    "panel": "#FFFFFF"
+  },
+  "layers": [
+    { "type": "scene", "box": [0, 0, 1, 1], "fit": "cover" }
+  ]
+}

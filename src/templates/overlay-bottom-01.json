@@ -1,0 +1,170 @@
+{
+  "id": "overlay-bottom-01",
+  "name": "AI 底图 · 底部文案",
+  "family": "overlay",
+  "tags": [
+    "AI",
+    "底图",
+    "文案浮层",
+    "深色",
+    "主图"
+  ],
+  "canvas": {
+    "w": 800,
+    "h": 800
+  },
+  "theme": {
+    "bg": "#10201A",
+    "ink": "#FFFFFF",
+    "accent": "#E9A05C",
+    "muted": "#D8D2C4",
+    "panel": "#FFFFFF"
+  },
+  "layers": [
+    {
+      "type": "scene",
+      "box": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "fit": "cover"
+    },
+    {
+      "type": "rect",
+      "box": [
+        0,
+        0.6,
+        1,
+        0.4
+      ],
+      "fill": "rgba(8,14,10,0.62)",
+      "radius": 0
+    },
+    {
+      "type": "rect",
+      "box": [
+        0.07,
+        0.665,
+        0.1,
+        0.006
+      ],
+      "fill": "#E9A05C",
+      "radius": 0,
+      "hideWhenEmpty": "{{product.originLabel}}"
+    },
+    {
+      "type": "text",
+      "box": [
+        0.07,
+        0.685,
+        0.5,
+        0.032
+      ],
+      "text": "{{product.originLabel}}",
+      "style": {
+        "size": 13,
+        "weight": 600,
+        "color": "#E9A05C",
+        "tracking": 2
+      }
+    },
+    {
+      "type": "text",
+      "box": [
+        0.07,
+        0.725,
+        0.7,
+        0.09
+      ],
+      "text": "{{product.title}}",
+      "style": {
+        "sizes": [
+          36,
+          32,
+          28
+        ],
+        "weight": 700,
+        "color": "#FFFFFF",
+        "lineHeight": 1.22
+      },
+      "maxLines": 2
+    },
+    {
+      "type": "text",
+      "box": [
+        0.07,
+        0.825,
+        0.62,
+        0.038
+      ],
+      "text": "{{product.subtitle}}",
+      "style": {
+        "sizes": [
+          14,
+          13
+        ],
+        "weight": 400,
+        "color": "#D8D2C4"
+      },
+      "maxLines": 1
+    },
+    {
+      "type": "text",
+      "box": [
+        0.07,
+        0.868,
+        0.52,
+        0.072
+      ],
+      "text": "{{product.points}}",
+      "style": {
+        "sizes": [
+          12
+        ],
+        "weight": 400,
+        "color": "#CFC9BD",
+        "lineHeight": 1.5
+      },
+      "maxLines": 3
+    },
+    {
+      "type": "text",
+      "box": [
+        0.68,
+        0.845,
+        0.25,
+        0.075
+      ],
+      "text": "{{product.price}}",
+      "style": {
+        "sizes": [
+          32,
+          26
+        ],
+        "weight": 700,
+        "color": "#E9A05C",
+        "align": "right"
+      },
+      "maxLines": 1
+    },
+    {
+      "type": "pill",
+      "box": [
+        0.07,
+        0.615,
+        0.17,
+        0.045
+      ],
+      "text": "{{product.badge}}",
+      "fill": "#B04A18",
+      "color": "#FFFFFF",
+      "style": {
+        "size": 12,
+        "weight": 700
+      },
+      "hideWhenEmpty": "{{product.badge}}"
+    }
+  ]
+}

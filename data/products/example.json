@@ -1,0 +1,22 @@
+{
+  "_role": "example",
+  "_note": "示例档案：只用于「用户什么都没填」时兜底，以及输入框灰字提示。用户填写的商品名/产地/价格永远优先于本文件。",
+  "id": "example",
+  "category": "apple",
+  "categoryLabel": "水果 · 苹果",
+  "originLabel": "山东 · 烟台栖霞",
+  "title": "烟台栖霞红富士",
+  "subtitle": "单果 80mm · 树上熟 180 天 · 现摘现发",
+  "spec": "5 斤装 / 12–14 枚",
+  "price": "¥ 39.9",
+  "badge": "现摘现发",
+  "guarantee": "坏果包赔",
+  "points": [
+    "脆甜多汁，果肉细密",
+    "果园直发，48 小时到桌",
+    "坏果包赔，坏一赔二"
+  ],
+  "images": {
+    "product": "data/products/apple.jpg"
+  }
+}

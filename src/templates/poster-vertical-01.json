@@ -1,0 +1,85 @@
+{
+  "id": "poster-vertical-01",
+  "name": "竖版商品海报",
+  "family": "poster",
+  "tags": ["海报", "竖版", "商品信息", "深色"],
+  "canvas": { "w": 900, "h": 1200 },
+  "theme": {
+    "bg": "#10201A",
+    "ink": "#FFFFFF",
+    "accent": "#E9A05C",
+    "muted": "#D8D2C4",
+    "panel": "#FFFFFF"
+  },
+  "layers": [
+    { "type": "rect", "box": [0, 0, 1, 1], "fill": "#10201A", "radius": 0 },
+    { "type": "rect", "box": [0.02, 0.20, 0.96, 0.52], "fill": "#E9A05C", "radius": 999, "opacity": 0.07 },
+    { "type": "rect", "box": [0.72, 0.08, 0.24, 0.24], "fill": "#1F5C43", "radius": 999, "opacity": 0.55 },
+    { "type": "rect", "box": [0.06, 0.075, 0.10, 0.006], "fill": "#E9A05C", "radius": 0 },
+    {
+      "type": "pill",
+      "box": [0.06, 0.105, 0.20, 0.048],
+      "text": "{{product.badge}}",
+      "fill": "#B04A18",
+      "color": "#FFFFFF",
+      "style": { "size": 18, "weight": 700 }
+    },
+    {
+      "type": "text",
+      "box": [0.06, 0.165, 0.62, 0.045],
+      "text": "{{product.originLabel}}",
+      "style": { "size": 22, "weight": 600, "color": "#E9A05C", "tracking": 3 },
+      "maxLines": 1
+    },
+    {
+      "type": "text",
+      "box": [0.06, 0.215, 0.82, 0.12],
+      "text": "{{product.title}}",
+      "style": { "sizes": [64, 54, 46, 38], "weight": 700, "color": "#FFFFFF", "lineHeight": 1.14 },
+      "maxLines": 2
+    },
+    {
+      "type": "rect",
+      "box": [0.14, 0.35, 0.72, 0.34],
+      "fill": "#FFFDF8",
+      "radius": 24,
+      "shadow": { "blur": 30, "y": 12, "color": "rgba(0,0,0,0.32)" }
+    },
+    {
+      "type": "image",
+      "box": [0.17, 0.37, 0.66, 0.30],
+      "src": "product",
+      "fit": "contain",
+      "radius": 16
+    },
+    { "type": "rect", "box": [0, 0.72, 1, 0.28], "fill": "rgba(8,14,10,0.86)", "radius": 0 },
+    {
+      "type": "text",
+      "box": [0.06, 0.755, 0.62, 0.05],
+      "text": "{{product.subtitle}}",
+      "style": { "sizes": [24, 20], "weight": 400, "color": "#D8D2C4" },
+      "maxLines": 2
+    },
+    {
+      "type": "text",
+      "box": [0.06, 0.815, 0.52, 0.045],
+      "text": "{{product.spec}}",
+      "style": { "sizes": [20, 18], "weight": 400, "color": "#CFC9BD" },
+      "maxLines": 1
+    },
+    {
+      "type": "text",
+      "box": [0.06, 0.86, 0.54, 0.08],
+      "text": "{{product.points}}",
+      "style": { "sizes": [18], "weight": 400, "color": "#CFC9BD", "lineHeight": 1.55 },
+      "maxLines": 3
+    },
+    {
+      "type": "text",
+      "box": [0.06, 0.925, 0.52, 0.06],
+      "text": "{{product.price}}",
+      "style": { "sizes": [48, 40], "weight": 700, "color": "#E9A05C" },
+      "maxLines": 1
+    }
+  ]
+}

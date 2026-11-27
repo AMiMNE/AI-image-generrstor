@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>图片修改 · 独立调试台</title>
+<link rel="stylesheet" href="/web/studio.css" />
+<style>
+  /* 只放 lab 自己的排版，控件外观全部复用 studio.css */
+  body { background: var(--bg); }
+  .lab-top {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 18px; background: var(--card);
+    border-bottom: 1px solid var(--line);
+  }
+  .lab-top h1 { margin: 0; font-size: 15px; }
+  .lab-top .tag {
+    font-size: 11.5px; padding: 3px 9px; border-radius: 999px;
+    background: var(--green-soft); color: var(--green); border: 1px solid var(--line);
+  }
+  .lab-top .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+
+  .lab {
+    display: grid; grid-template-columns: 320px minmax(0, 1fr);
+    gap: 14px; max-width: 1180px; margin: 0 auto; padding: 14px 18px 40px;
+    align-items: start;
+  }
+  .panel { display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; }
+  .card > h2 {
+    margin: 0 0 10px; font-size: 12.5px; color: var(--muted); font-weight: 600;
+    letter-spacing: .5px;
+  }
+  .card .field + .field { margin-top: 9px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+
+  .stage { position: sticky; top: 78px; display: flex; flex-direction: column; gap: 10px; }
+  .canvas-wrap { max-width: 100%; }
+  .canvas { width: 100%; max-width: 560px; }
+  .stage-foot { display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); }
+  .stage-foot .warn { color: #B4402B; }
+
+  .src-row { display: flex; gap: 8px; }
+  .src-row select { flex: 1; min-width: 0; }
+  .switches { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+
+  /* 排版大小滑杆 */
+  .slide { display: flex; flex-direction: column; gap: 6px; }
+  .slide + .slide { margin-top: 10px; }
+  .slide > span { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--muted); }
+  .slide b { color: var(--ink); font-family: "Segoe UI", ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .slide input[type="range"] { width: 100%; accent-color: var(--green); }
+
+  /* 图层选中（面板本身的样式在 studio.css 里，两页共用） */
+  .layer-row.sel { background: var(--green-soft); border-radius: 8px; }
+  .layer-row.sel .lt { color: var(--green); font-weight: 600; }
+
+  @media (max-width: 900px) {
+    .lab { grid-template-columns: 1fr; }
+    .stage { position: static; }
+  }
+</style>
+</head>
+<body>
+  <div class="lab-top">
+    <h1>图片修改 · 独立调试台</h1>
+    <span class="tag">不调生图接口 · 不烧 token</span>
+    <div class="right">
+      <span id="render-meta" class="status">—</span>
+      <button id="btn-download" class="btn ghost small" type="button">下载这张 PNG</button>
+      <a class="btn ghost small" href="/" style="text-decoration:none;display:inline-flex;align-items:center">回主页面</a>
+    </div>
+  </div>
+
+  <div class="lab">
+    <!-- 左：输入 -->
+    <div class="panel">
+      <section class="card">
+        <h2>1 · 用哪张图（不会重新生成）</h2>
+        <div class="src-row">
+          <select id="sample-select"></select>
+          <button id="btn-pick-file" class="btn ghost small" type="button">传本机图</button>
+          <input id="file" type="file" accept="image/*" hidden />
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>2 · 图上要写的字（改哪写哪）</h2>
+        <label class="field"><span>商品名</span><input id="c-title" /></label>
+        <label class="field"><span>产地</span><input id="c-origin" /></label>
+        <div class="grid2">
+          <label class="field"><span>价格</span><input id="c-price" /></label>
+          <label class="field"><span>角标</span><input id="c-badge" /></label>
+        </div>
+        <label class="field"><span>副标题</span><input id="c-subtitle" /></label>
+        <label class="field"><span>卖点（一行一条）</span><textarea id="c-points" rows="3"></textarea></label>
+      </section>
+
+      <section class="card">
+        <h2>3 · 显隐与排版</h2>
+        <div class="switches">
+          <label class="sw"><input type="checkbox" id="t-badge" /><span>角标</span></label>
+          <label class="sw"><input type="checkbox" id="t-points" /><span>卖点</span></label>
+          <label class="sw"><input type="checkbox" id="t-price" /><span>价格</span></label>
+          <label class="sw"><input type="checkbox" id="t-ailabel" /><span>「AI 生成」标识</span></label>
+        </div>
+        <label class="field" style="margin-top:10px"><span>文字排布</span><select id="template-select"></select></label>
+        <label class="field"><span>整图外框</span><select id="frame-select"></select></label>
+      </section>
+
+      <section class="card">
+        <h2>4 · 再加一句话</h2>
+        <div class="add-text" style="display:flex;gap:8px">
+          <input id="text-input" placeholder="如：现摘现发" />
+          <button id="btn-add-text" class="btn ghost" type="button">加到图上</button>
+        </div>
+        <div id="text-layers" class="text-layers" style="margin-top:8px"></div>
+        <div id="layer-style" class="layer-style" hidden style="margin-top:10px"></div>
+        <p class="hint" style="margin:8px 0 0">点一行就选中那一层，下面直接调颜色、字体、背景和边框。</p>
+      </section>
+
+      <section class="card">
+        <h2>5 · 排版大小（只影响当前模板）</h2>
+        <label class="slide">
+          <span>信息区厚度 <b id="panel-val">×1.00</b></span>
+          <input type="range" id="panel-scale" min="0.7" max="1.3" step="0.02" value="1" />
+        </label>
+        <label class="slide">
+          <span>文字大小 <b id="text-val">×1.00</b></span>
+          <input type="range" id="text-scale" min="0.8" max="1.4" step="0.02" value="1" />
+        </label>
+        <p class="hint" style="margin:8px 0 0">信息区变薄时文字会跟着往上贴；文字过大可能触发换行或截断。</p>
+      </section>
+    </div>
+
+    <!-- 右：画布 -->
+    <div class="stage">
+      <div class="tabs" id="size-tabs"></div>
+      <div class="canvas-wrap">
+        <div class="canvas" id="canvas">
+          <img id="preview" alt="预览" />
+          <div id="overlay-layer" class="overlay-layer"></div>
+          <div id="placeholder" class="placeholder">选一张图就开始</div>
+        </div>
+      </div>
+      <div class="stage-foot">
+        <span id="warn" class="warn"></span>
+        <span>拖动画布上的虚线框可以挪字</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="/web/decor-lab.js"></script>
+</body>
+</html>

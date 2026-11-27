@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "styles": [
+    {
+      "id": "hand-white",
+      "label": "手写白",
+      "hint": "深底场景最稳",
+      "size": 34,
+      "weight": 700,
+      "color": "#FFFFFF",
+      "bg": "rgba(15,24,18,0.46)",
+      "padding": [
+        18,
+        10
+      ],
+      "radius": 12,
+      "lineHeight": 1.25,
+      "maxLines": 2,
+      "align": "center"
+    },
+    {
+      "id": "tag-accent",
+      "label": "橙色标签",
+      "hint": "短词、角标",
+      "size": 24,
+      "weight": 700,
+      "color": "#FFFFFF",
+      "bg": "#B04A18",
+      "padding": [
+        16,
+        8
+      ],
+      "radius": 999,
+      "lineHeight": 1.2,
+      "maxLines": 1,
+      "align": "center"
+    },
+    {
+      "id": "title-cream",
+      "label": "奶油大字",
+      "hint": "主视觉标题",
+      "size": 44,
+      "weight": 700,
+      "color": "#F7F2E8",
+      "bg": "rgba(20,30,24,0.30)",
+      "padding": [
+        20,
+        12
+      ],
+      "radius": 8,
+      "lineHeight": 1.15,
+      "maxLines": 2,
+      "align": "left"
+    },
+    {
+      "id": "stamp-green",
+      "label": "深绿印章",
+      "hint": "品质/产地",
+      "size": 22,
+      "weight": 700,
+      "color": "#F7F2E8",
+      "bg": "#1F5C43",
+      "padding": [
+        14,
+        8
+      ],
+      "radius": 10,
+      "lineHeight": 1.2,
+      "maxLines": 1,
+      "align": "center"
+    },
+    {
+      "id": "minimal-light",
+      "label": "浅底小字",
+      "hint": "浅色背景用",
+      "size": 24,
+      "weight": 600,
+      "color": "#1B2621",
+      "bg": "rgba(247,242,232,0.88)",
+      "padding": [
+        16,
+        9
+      ],
+      "radius": 8,
+      "lineHeight": 1.25,
+      "maxLines": 2,
+      "align": "left"
+    },
+    {
+      "id": "price-orange",
+      "label": "价格橙",
+      "hint": "价格/数字",
+      "size": 46,
+      "weight": 700,
+      "color": "#E9A05C",
+      "bg": "rgba(15,24,18,0.30)",
+      "padding": [
+        16,
+        8
+      ],
+      "radius": 8,
+      "lineHeight": 1.1,
+      "maxLines": 1,
+      "align": "right"
+    }
+  ]
+}

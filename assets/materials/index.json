@@ -1,0 +1,179 @@
+{
+  "version": 1,
+  "updatedAt": "2026-11-20T09:39:40.500Z",
+  "materials": [
+    {
+      "id": "bg-bokeh",
+      "label": "深绿光斑",
+      "type": "background",
+      "role": "bg",
+      "file": "backgrounds/bg-bokeh.jpg",
+      "tags": [
+        "氛围",
+        "深色",
+        "虚化"
+      ],
+      "license": {
+        "source": "内部素材",
+        "commercial": true,
+        "expiresAt": null
+      },
+      "status": "active"
+    },
+    {
+      "id": "bg-leaves",
+      "label": "叶影",
+      "type": "background",
+      "role": "bg",
+      "file": "backgrounds/bg-leaves.jpg",
+      "tags": [
+        "自然",
+        "叶影",
+        "深色"
+      ],
+      "license": {
+        "source": "内部素材",
+        "commercial": true,
+        "expiresAt": null
+      },
+      "status": "active"
+    },
+    {
+      "id": "bg-water",
+      "label": "水面波纹",
+      "type": "background",
+      "role": "bg",
+      "file": "backgrounds/bg-water.jpg",
+      "tags": [
+        "柔和",
+        "浅色",
+        "水波"
+      ],
+      "license": {
+        "source": "内部素材",
+        "commercial": true,
+        "expiresAt": null
+      },
+      "status": "active"
+    },
+    {
+      "id": "frame-thin-dark",
+      "label": "细线",
+      "type": "frame",
+      "role": "frame",
+      "file": "frames/frame-thin-dark.svg",
+      "tags": [
+        "细线",
+        "浅底用"
+      ],
+      "license": {
+        "source": "自绘",
+        "commercial": true,
+        "expiresAt": null
+      },
+      "status": "active"
+    },
+    {
+      "id": "frame-double-dark",
+      "label": "双线",
+      "type": "frame",
+      "role": "frame",
+      "file": "frames/frame-double-dark.svg",
+      "tags": [
+        "双线",
+        "浅底用"
+      ],
+      "license": {
+        "source": "自绘",
+        "commercial": true,
+        "expiresAt": null
+      },
+      "status": "active"
+    },
+    {
+      "id": "frame-corners-light",
+      "label": "四角",
+      "type": "frame",
+      "role": "frame",
+      "file": "frames/frame-corners-light.svg",
+      "tags": [
+        "四角",
+        "深底用"
+      ],
+      "license": {
+        "source": "自绘",
+        "commercial": true,
+        "expiresAt": null
+      },
+      "status": "active"
+    },
+    {
+      "id": "frame-rounded-light",
+      "label": "圆角",
+      "type": "frame",
+      "role": "frame",
+      "file": "frames/frame-rounded-light.svg",
+      "tags": [
+        "圆角",
+        "深底用"
+      ],
+      "license": {
+        "source": "自绘",
+        "commercial": true,
+        "expiresAt": null
+      },
+      "status": "active"
+    },
+    {
+      "id": "texture-dots-dark",
+      "label": "点阵",
+      "type": "texture",
+      "role": "texture",
+      "file": "textures/texture-dots-dark.svg",
+      "tags": [
+        "点阵",
+        "浅底用"
+      ],
+      "license": {
+        "source": "自绘",
+        "commercial": true,
+        "expiresAt": null
+      },
+      "status": "active"
+    },
+    {
+      "id": "texture-lines-dark",
+      "label": "斜线",
+      "type": "texture",
+      "role": "texture",
+      "file": "textures/texture-lines-dark.svg",
+      "tags": [
+        "斜线",
+        "浅底用"
+      ],
+      "license": {
+        "source": "自绘",
+        "commercial": true,
+        "expiresAt": null
+      },
+      "status": "active"
+    },
+    {
+      "id": "texture-dots-light",
+      "label": "点阵浅",
+      "type": "texture",
+      "role": "texture",
+      "file": "textures/texture-dots-light.svg",
+      "tags": [
+        "点阵",
+        "深底用"
+      ],
+      "license": {
+        "source": "自绘",
+        "commercial": true,
+        "expiresAt": null
+      },
+      "status": "active"
+    }
+  ]
+}

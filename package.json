@@ -1,0 +1,21 @@
+{
+  "name": "farm-ai-studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "农产品 AI 商品图工作台：意图路由 + 生图模型 + 模板装饰",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/http.mjs",
+    "dev": "node --watch server/http.mjs",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "opentype.js": "^2.0.0",
+    "satori": "^0.63.2",
+    "sharp": "^0.35.5"
+  }
+}
